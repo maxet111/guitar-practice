@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- YouTube の埋め込みは参照元の情報がないと再生を拒否する（エラー153） -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ギター練習">
+<title>ギター練習 試作</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #15171a; color: #f1f1ee; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: auto; padding: env(safe-area-inset-top) 12px calc(20px + env(safe-area-inset-bottom)); }
+  .video { aspect-ratio: 16/9; background: #000; margin: 0 -12px 12px; }
+  .video iframe, .video > div { width: 100%; height: 100%; border: 0; display: block; }
+  .row { display: flex; gap: 10px; margin-bottom: 10px; }
+  .row > * { flex: 1; min-width: 0; }
+  button { min-height: 64px; border: 0; border-radius: 12px; background: #30353c; color: inherit; font: 600 18px system-ui, sans-serif; touch-action: manipulation; }
+  button.main { min-height: 84px; background: #f0a63a; color: #1b1405; font-size: 22px; }
+  button:disabled { opacity: .4; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #8cc4ff; outline-offset: 2px; }
+  output#rate { display: grid; place-items: center; font: 700 28px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  label { font-size: 14px; color: #b9bec5; }
+  input { display: block; width: 100%; min-height: 48px; margin-top: 2px; padding: 0 12px; border: 1px solid #4a515a; border-radius: 10px; background: #1f2327; color: #f1f1ee; font: 18px system-ui, sans-serif; }
+  #message { min-height: 1.5em; margin: 0 0 10px; color: #ffc4b0; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 0; border-bottom: 1px solid #30353c; text-align: left; font-weight: 400; }
+  td { text-align: right; }
+  h2 { font-size: 16px; margin: 20px 0 4px; }
+  .keys { font-size: 14px; color: #b9bec5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="video"><div id="player"></div></div>
+  <div class="row">
+    <button id="play" class="main" disabled>再生</button>
+    <button id="restart" class="main" disabled>頭に戻す</button>
+  </div>
+  <div class="row">
+    <button id="slower" disabled aria-label="5%遅く">−5%</button>
+    <output id="rate">100%</output>
+    <button id="faster" disabled aria-label="5%速く">＋5%</button>
+  </div>
+  <div class="row">
+    <label>始まり<input id="start" value="2:05" autocomplete="off"></label>
+    <label>終わり<input id="end" value="2:17" autocomplete="off"></label>
+  </div>
+  <p id="message" role="status">動画を読み込み中</p>
+
+  <h2>途切れの計測</h2>
+  <table>
+    <tr><th>繰り返した回数</th><td id="loops">0</td></tr>
+    <tr><th>頭に戻る時の待ち（直近）</th><td id="gapLast">–</td></tr>
+    <tr><th>頭に戻る時の待ち（平均 / 最長）</th><td id="gapStats">–</td></tr>
+    <tr><th>途中で止まった回数 / 合計</th><td id="stalls">0回 / 0.0秒</td></tr>
+    <tr><th>実際の速さ</th><td id="actualRate">–</td></tr>
+  </table>
+  <div class="row" style="margin-top:12px"><button id="reset">計測をやり直す</button></div>
+  <p class="keys">Mac のキー: スペース＝再生と停止、R＝頭に戻す、← →＝速さ</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
