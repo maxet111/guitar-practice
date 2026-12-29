@@ -214,6 +214,9 @@ let player;
 let ready = false;
 let rate = 100;
 let jumping = false;   // 頭に戻す指示から、音が動き出すまで
+let jumpTarget = 0;    // 戻す先の位置
+let pickedAt = null;   // 止めている間に目盛りで選んだ位置。次の再生はここから
+let dragAt = null;     // 目盛りをなぞっている間の位置
 let jumpedAt = 0;
 let mustJump = true;   // 区間を選び直した後、次の再生は必ず頭から
 let polledAt = 0;
@@ -246,6 +249,8 @@ function beginCount() {
   cancelCount();
   jumping = true;
   mustJump = false;
+  pickedAt = null;
+  jumpTarget = currentSection().start;
   loopSeconds = 0;
   jumpedAt = performance.now();
   counting = { clicks: [], timer: null, firstAt: null, video: false };
@@ -358,10 +363,11 @@ function showEntry() {
   let text = '';
   if (section && needle) {
     const from = playFrom();
-    const position = !ready || mustJump || jumping ? from : player.getCurrentTime();
+    let position = dragAt !== null ? dragAt : pickedAt;
+    if (position === null) position = !ready || mustJump ? from : jumping ? jumpTarget : player.getCurrentTime();
     needle.style.left = Math.min(1, Math.max(0, (position - from) / (section.end - from))) * 100 + '%';
     const left = section.start - position;
-    if (counting) {
+    if (counting && dragAt === null) {
       if (counting.firstAt !== null) {
         beat = Math.min(counting.total, Math.max(1, Math.floor((performance.now() - counting.firstAt) / counting.beat) + 1));
       }
@@ -370,12 +376,13 @@ function showEntry() {
     } else if (left > 0) {
       // 残りは曲の上の秒数ではなく、実際に待つ秒数で出す
       text = '入りまで ' + Math.ceil(left * 100 / rate) + '秒';
-    } else if (!mustJump && !jumping) {
+    } else if (dragAt !== null || pickedAt !== null || (!mustJump && !jumping)) {
       text = '弾く所';
     }
   }
-  $('marks').hidden = Boolean(counting);
-  $('beats').hidden = !counting;
+  const showBeats = Boolean(counting) && dragAt === null;
+  $('marks').hidden = showBeats;
+  $('beats').hidden = !showBeats;
   if (counting) [...$('beats').children].forEach((node, i) => node.classList.toggle('on', i + 1 === beat));
   if ($('entryText').textContent !== text) $('entryText').textContent = text;
 }
@@ -401,12 +408,30 @@ function setRate(next) {
   if (recount) beginCount();
 }
 
-function jumpToStart() {
+function jumpTo(time) {
   jumping = true;
   mustJump = false;
+  pickedAt = null;
+  jumpTarget = time;
   jumpedAt = performance.now();
   loopSeconds = 0;
-  player.seekTo(playFrom(), true);
+  player.seekTo(time, true);
+}
+
+const jumpToStart = () => jumpTo(playFrom());
+
+// 目盛りで選んだ位置へ動かす。止まっている時は動かさず、次の再生で使う
+function moveTo(time) {
+  const playing = Boolean(counting) || player.getPlayerState() === YT.PlayerState.PLAYING;
+  cancelCount();
+  if (playing) {
+    jumpTo(time);
+    player.playVideo();
+    return;
+  }
+  pickedAt = time;
+  // 一度も再生していない動画は、位置を動かすだけで流れ始めるので触らない
+  if (player.getPlayerState() === YT.PlayerState.PAUSED) player.seekTo(time, true);
 }
 
 function togglePlay() {
@@ -420,6 +445,11 @@ function togglePlay() {
   }
   if (player.getPlayerState() === YT.PlayerState.PLAYING) {
     player.pauseVideo();
+    return;
+  }
+  if (pickedAt !== null) {
+    jumpTo(pickedAt);
+    player.playVideo();
     return;
   }
   const now = player.getCurrentTime();
@@ -498,12 +528,12 @@ function poll() {
   const position = player.getCurrentTime();
 
   if (jumping) {
-    if (position > playFrom() + 0.02 && position < section.end) {
+    if (position > jumpTarget + 0.02 && position < section.end) {
       jumping = false;
       if (counting) finishCount(position);
     } else if (now - jumpedAt > 3000) {
       cancelCount();
-      jumpToStart();
+      jumpTo(jumpTarget);
     }
     return;
   }
@@ -529,7 +559,8 @@ function onStateChange({ data: state }) {
     // 動画を替えると速さが元に戻ることがある
     if (Math.round(player.getPlaybackRate() * 100) !== rate) player.setPlaybackRate(rate / 100);
     // 動画の画面から直接再生した時も、選んだ区間から始める
-    if (mustJump && currentSection()) jumpToStart();
+    if (pickedAt !== null) jumpTo(pickedAt);
+    else if (mustJump && currentSection()) jumpToStart();
   }
   if (state === YT.PlayerState.PAUSED && practice && !counting) saveLog();
   showPlay();
@@ -577,6 +608,7 @@ function sayTempo(text) {
 
 function setCue(lead, count) {
   Object.assign(currentSection(), { lead, count });
+  pickedAt = null;
   // 流している途中で変えたら、次に頭へ戻る時から効く
   if (count) wakeAudio();
   save();
@@ -618,6 +650,8 @@ function openSelection(changeVideo) {
   practice = null;
   mustJump = true;
   jumping = false;
+  pickedAt = null;
+  dragAt = null;
   resetStreak();
   const section = currentSection();
   if (ready) {
@@ -748,6 +782,38 @@ $('sheetToggle').onclick = () => {
   document.querySelector('main').classList.toggle('settings', open);
   $('sheetToggle').textContent = open ? '戻る' : '設定とメモ';
   $('sheetToggle').setAttribute('aria-expanded', open);
+};
+function timeAt(event) {
+  const box = $('scale').getBoundingClientRect();
+  const from = playFrom();
+  const { end } = currentSection();
+  const inset = 15; // 目盛りの左右の余白と縁
+  const share = Math.min(1, Math.max(0, (event.clientX - box.left - inset) / (box.width - inset * 2)));
+  // 端まで動かしても、すぐ頭に戻らないよう少し手前で止める
+  return Math.min(end - 0.3, from + share * (end - from));
+}
+
+$('scale').onpointerdown = (event) => {
+  if (!ready || !currentSection() || event.button !== 0) return;
+  $('scale').setPointerCapture(event.pointerId);
+  dragAt = timeAt(event);
+  showEntry();
+};
+$('scale').onpointermove = (event) => {
+  if (dragAt === null) return;
+  dragAt = timeAt(event);
+  showEntry();
+};
+$('scale').onpointerup = () => {
+  if (dragAt === null) return;
+  const time = dragAt;
+  dragAt = null;
+  moveTo(time);
+  showEntry();
+};
+$('scale').onpointercancel = () => {
+  dragAt = null;
+  showEntry();
 };
 $('moreLog').onclick = () => {
   showAllLogs = true;

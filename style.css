@@ -30,7 +30,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* 頭出しの目盛り */
 .scaleArea { grid-area: scale; }
-#scale { position: relative; height: 72px; padding: 0 14px; background: var(--scale); border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; }
+#scale { position: relative; height: 72px; padding: 0 14px; background: var(--scale); border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 #marks { position: relative; height: 100%; }
 #marks i { position: absolute; bottom: 0; width: 1.5px; height: 9px; background: var(--ink); }
 #marks i.mid { height: 16px; }
@@ -96,7 +96,32 @@ details form { padding: 14px 0; }
 
 @media (max-width: 899px) { main.settings :is(#scale, #entryText) { display: none; } }
 @media (max-width: 370px) { .round.pad { width: 70px; height: 70px; } #dial { zoom: .8; } #rate { font-size: 48px; } #hit { width: 128px; height: 128px; } }
-@media (min-width: 900px) {
+/* iPhone を横にした時: TAB譜を読めるよう、動画を画面いっぱいに近づける */
+@media (orientation: landscape) and (max-height: 500px) {
+  main:not(.settings) {
+    grid-template: "video panel" auto "scale panel" auto / minmax(0, 1fr) 112px;
+    align-content: start; max-width: none; gap: 6px 10px;
+    padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  main:not(.settings) header { display: none; }
+  main:not(.settings) .video { margin: 0; justify-self: center; width: min(100%, 100vh * 16 / 9); }
+  main:not(.settings) #scale { height: 42px; }
+  main:not(.settings) #marks span { top: 2px; font-size: 13px; }
+  main:not(.settings) #marks i.entry { height: 20px; }
+  main:not(.settings) #marks i.mid { height: 13px; }
+  main:not(.settings) #controls { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; max-height: 390px; padding: 8px 0; gap: 6px; }
+  main:not(.settings) .speed { flex-direction: column; gap: 6px; }
+  main:not(.settings) #dial { display: none; }
+  main:not(.settings) #rate { font-size: 30px; }
+  main:not(.settings) #rate small { font-size: 15px; }
+  main:not(.settings) .steps { display: flex; flex-direction: row-reverse; gap: 12px; }
+  main:not(.settings) .steps .round { width: 46px; height: 46px; }
+  main:not(.settings) .pads { flex: 1; flex-direction: column; align-items: center; justify-content: space-evenly; }
+  main:not(.settings) .pads span[id$="Label"] { display: none; }
+  main:not(.settings) .pads #hit { order: -1; width: 104px; height: 104px; gap: 4px; font-size: 20px; }
+  main:not(.settings) .round.pad { width: 56px; height: 56px; }
+}
+@media (min-width: 900px) and (min-height: 501px) {
   main {
     grid-template: "video head" auto "video panel" auto "scale panel" auto "keys panel" 1fr / minmax(0, 780fr) minmax(320px, 400fr);
     max-width: 1280px; min-height: 0; padding: 0 32px 34px 0; column-gap: 32px; row-gap: 24px;
