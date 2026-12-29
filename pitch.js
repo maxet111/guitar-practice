@@ -3,14 +3,17 @@
 // 先に測った「周りの音」より十分強い山だけを使うので、アンプなしの小さな音でも雑音に引っ張られにくい。
 
 const SIZE = 16384;        // 周波数の細かさを決める長さ（足りない分は0で埋める）
-const HARMONICS = 8;       // 弦の高さの何倍までを倍音とみなすか
+const HARMONICS = 12;      // 弦の高さの何倍までを倍音とみなすか
 const LOWEST = 65;
 const HIGHEST = 370;
 const TOP = 1400;          // これより高い音は見ない
+const PLAIN = 500;         // これより高い音は軽く扱う。低い弦の高い倍音は、別の弦の倍音と紛れる
 const NEAR = 30;           // 倍音とみなすずれの幅（セント）
 const ENOUGH = 16;         // 周りの音の何倍あれば弦の音とみなすか
 const ALONE = 40;          // 倍音が1つしか聞こえない時は、ここまで強くなければ物音とみなす
 const FAINT = 7;           // 鳴っている弦が消えていく間は、ここまで弱くても追う
+const START_FRAMES = 3;    // 鳴り始めは、続けてこの回数聞こえたら弦とみなす
+const MOVE_FRAMES = 6;     // 鳴っている間に別の高さへ移るのに要る回数
 const QUIET_FRAMES = 25;   // 周りの音を1回測るのに使う回数
 
 const cents = (hz, base) => 1200 * Math.log2(hz / base);
@@ -98,7 +101,7 @@ function peaksOf(spectrum, quiet, width, last) {
       const n = last ? Math.round(hz / last) : 0;
       if (n < 1 || n > 4 || Math.abs(cents(hz, last * n)) > 15) continue;
     }
-    peaks.push({ hz, size: Math.sqrt(spectrum[i]), times: spectrum[i] / quiet[i] });
+    peaks.push({ hz, size: Math.sqrt(spectrum[i]) * Math.min(1, (PLAIN / hz) ** 2), times: spectrum[i] / quiet[i] });
   }
   // 弱い山が1つだけなら、たまたまの雑音かもしれない
   if (peaks.length < 2 && !peaks.some((peak) => peak.times >= ENOUGH)) return [];
@@ -144,6 +147,28 @@ function findPitch(spectrum, quiet, sampleRate, last = 0) {
     weight += size;
   }
   return { hz: 2 ** (sum / weight), times };
+}
+
+// 続けて聞く時に使う。一瞬だけ別の高さに聞こえても飛ばず、しばらく続いた時だけ移る
+function makeFollower() {
+  let held = null;  // 今追っている高さ { hz, time }
+  let others = [];  // 追っている高さから外れて、続けて聞こえた高さ
+  return (spectrum, quiet, sampleRate, time) => {
+    const last = held && time - held.time < 600 ? held.hz : 0;
+    const heard = findPitch(spectrum, quiet, sampleRate, last);
+    if (!heard) {
+      others = [];
+      return null;
+    }
+    const near = (hz) => Math.abs(cents(heard.hz, hz)) < 60;
+    if (!last || !near(last)) {
+      others = others.length && near(others[others.length - 1]) ? [...others, heard.hz] : [heard.hz];
+      if (others.length < (last ? MOVE_FRAMES : START_FRAMES)) return null;
+    }
+    others = [];
+    held = { hz: heard.hz, time };
+    return heard;
+  };
 }
 
 // マイクを使い始める。ボタンを押した時に呼ばないと、iPhone で動かない
