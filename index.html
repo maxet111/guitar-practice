@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#cfd0cb">
 <title>ギター練習</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <main>
@@ -22,7 +22,10 @@
       <h1 id="title"></h1>
       <div id="range"></div>
     </div>
-    <button type="button" id="sheetToggle" class="link" aria-controls="sheet">設定とメモ</button>
+    <div class="links">
+      <button type="button" class="link openTuner" disabled>チューナー</button>
+      <button type="button" id="sheetToggle" class="link" aria-controls="sheet">設定とメモ</button>
+    </div>
   </header>
 
   <div class="scaleArea">
@@ -55,6 +58,7 @@
         <span id="playLabel">再生</span>
       </div>
     </div>
+    <button type="button" class="link openTuner" disabled>チューナー</button>
     <button type="button" id="sheetOpen" class="link" aria-controls="sheet">設定とメモ</button>
   </div>
 
@@ -172,6 +176,43 @@
 
   <p class="keys">スペースで再生と停止、R で頭に戻す、O で弾けた、← → で速さ</p>
 </main>
-<script src="app.js?v=5"></script>
+
+<div id="tuner" role="dialog" aria-modal="true" aria-labelledby="tunerTitle" hidden>
+  <div class="tunerBody">
+    <div class="tunerTop">
+      <h1 id="tunerTitle">チューナー</h1>
+      <button type="button" id="tunerClose" class="act">練習に戻る</button>
+    </div>
+    <div class="meter">
+      <div class="face">
+        <svg id="meter" role="img" aria-label="音の高さのずれを示す針" viewBox="0 0 346 316">
+          <path class="zone" d="M162.1 38.3L183.9 38.3L181.1 92.2L164.9 92.2Z"/>
+          <path class="ticks" d="M19.8 117.4L38.2 132.9M31.6 104.6L37.9 110.9M44.4 92.8L54.7 105.0M58.3 82.2L63.4 89.5M73.0 72.8L81.0 86.7M88.5 64.7L98.6 86.5M104.6 58.1L110.1 73.1M121.2 52.8L123.6 61.5M138.3 49.0L141.0 64.8M155.6 46.8L156.4 55.7M190.4 46.8L189.6 55.7M207.7 49.0L205.0 64.8M224.8 52.8L222.4 61.5M241.4 58.1L235.9 73.1M257.5 64.7L247.4 86.5M273.0 72.8L265.0 86.7M287.7 82.2L282.6 89.5M301.6 92.8L291.3 105.0M314.4 104.6L308.1 110.9M326.2 117.4L307.8 132.9"/>
+          <text x="14" y="84">低い</text><text x="332" y="84" text-anchor="end">高い</text>
+          <rect id="tunerNeedle" x="171" y="44" width="4" height="202"/>
+          <circle cx="173" cy="246" r="62"/>
+          <text id="tunerNote" x="173" y="258" text-anchor="middle"></text>
+          <text id="tunerNumber" x="173" y="284" text-anchor="middle"></text>
+        </svg>
+      </div>
+      <div class="reading"><strong id="tunerWord"></strong><span id="tunerHow"></span></div>
+      <button type="button" id="tunerRetry" class="act fill" hidden>マイクを使う</button>
+    </div>
+    <div class="tunerSet">
+      <div id="tunerStrings" role="group" aria-label="弦を固定する"></div>
+      <div class="auto"><span id="tunerAuto"></span><button type="button" id="tunerFree" class="act">自動に戻す</button></div>
+      <div id="tunings" class="seg" role="group" aria-label="チューニング"></div>
+      <div class="reference">
+        <span>基準の高さ</span>
+        <button type="button" id="refLess" class="round" aria-label="1Hz下げる">−</button>
+        <output id="ref"></output>
+        <button type="button" id="refMore" class="round" aria-label="1Hz上げる">＋</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="pitch.js?v=6"></script>
+<script src="app.js?v=6"></script>
+<script src="tuner.js?v=6"></script>
 </body>
 </html>

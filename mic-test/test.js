@@ -5,12 +5,11 @@ const VIDEO_START = 125;
 // 6弦から1弦（レギュラー、基準440Hz）
 const STRINGS = [[6, 82.407], [5, 110], [4, 146.832], [3, 195.998], [2, 246.942], [1, 329.628]]
   .map(([number, hz]) => ({ number, hz, result: null }));
-const QUIET_MS = 2500;    // 始めに周りの音の大きさを測る時間
+const QUIET_MS = 3000;    // 始めに周りの音の大きさを測る時間
 const SKIP_MS = 300;      // 弾いた瞬間は高さが安定しないので使わない
 const MEASURE_MS = 4000;  // 弾いてから測る時間
 const FRAME_MS = 60;
 
-const cents = (hz, base) => 1200 * Math.log2(hz / base);
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 const signed = (value) => (value > 0 ? '+' : '') + value.toFixed(1);
 
@@ -55,7 +54,7 @@ document.querySelectorAll('.playCount').forEach((button) => button.addEventListe
 // ---- マイク ----
 
 const info = { mic: '未実施', video: '未回答', count: '未回答', fix: '' };
-let mic = null;      // { stream, context, analyser, samples, timer, startedAt, levels, spectra, quiet, around }
+let mic = null;      // { ear, timer, startedAt, levels, spectra, quiet, around }
 let target = null;   // 測っている弦
 let take = null;     // 弾き始めてからの記録 { startedAt, frames, peak }
 let recent = [];     // 針をなめらかにするための直近の値
@@ -63,31 +62,15 @@ let recent = [];     // 針をなめらかにするための直近の値
 $('micOn').addEventListener('click', async () => {
   $('micOn').disabled = true;
   if (player && player.pauseVideo) player.pauseVideo();
-  // 「再生だけ」の設定のままだと、マイクを使えない
-  if (navigator.audioSession) navigator.audioSession.type = 'auto';
-  // 音の処理は、ボタンを押した時に用意しないと iPhone で動かない
-  const context = new (window.AudioContext || window.webkitAudioContext)();
-  context.resume();
   try {
-    // 声向けの加工は、弦の音を消したり揺らしたりするので切る
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 16384;
-    // 弦の高さを決める低い音だけを通し、雑音を減らす
-    const low = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1000 });
-    const lower = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1500 });
-    const high = new BiquadFilterNode(context, { type: 'highpass', frequency: 50 });
-    context.createMediaStreamSource(stream).connect(high).connect(low).connect(lower).connect(analyser);
-    mic = { stream, context, analyser, samples: new Float32Array(analyser.fftSize), startedAt: performance.now(), levels: [], spectra: [], quiet: null, around: null };
+    const ear = await openEar();
+    mic = { ear, startedAt: performance.now(), levels: [], spectra: [], quiet: null, around: null };
     mic.timer = setInterval(listen, FRAME_MS);
-    info.mic = '使えた（' + context.sampleRate + 'Hz）';
+    info.mic = '使えた（' + ear.sampleRate + 'Hz）';
     $('live').hidden = false;
     $('micOn').hidden = true;
     aim(STRINGS.find((string) => !string.result) || STRINGS[0]);
   } catch (error) {
-    context.close();
     info.mic = '使えない（' + error.name + '）';
     $('micOn').disabled = false;
   }
@@ -96,12 +79,9 @@ $('micOn').addEventListener('click', async () => {
 
 $('micOff').addEventListener('click', () => {
   clearInterval(mic.timer);
-  mic.stream.getTracks().forEach((track) => track.stop());
-  mic.context.close();
+  mic.ear.close();
   mic = null;
   take = null;
-  // iPhone では、使った後の音が小さいままになった（2026-12-29 相棒の実機）。「再生だけ」の設定に戻す
-  if (navigator.audioSession) navigator.audioSession.type = 'playback';
   info.fix = navigator.audioSession ? '自動で実施' : 'この端末では使えない';
   info.video = info.count = '未回答';
   show();
@@ -130,17 +110,18 @@ function next() {
 }
 
 function listen() {
-  mic.analyser.getFloatTimeDomainData(mic.samples);
+  const samples = mic.ear.hear();
+  const { sampleRate } = mic.ear;
   const now = performance.now();
-  const power = mic.samples.reduce((sum, value) => sum + value * value, 0) / mic.samples.length;
+  const power = samples.reduce((sum, value) => sum + value * value, 0) / samples.length;
   const level = 10 * Math.log10(power + 1e-12);
 
   if (mic.quiet === null) {
     $('task').textContent = '周りの音を測っている。弾かずに待つ';
     // 立ち上がりの無音は、周りの音の大きさに入れない
-    if (now - mic.startedAt > 700) {
+    if (now - mic.startedAt > 900) {
       mic.levels.push(level);
-      mic.spectra.push(spectrumOf(mic.samples));
+      mic.spectra.push(spectrumOf(samples, sampleRate));
     }
     if (now - mic.startedAt < QUIET_MS || mic.levels.length < 10) return;
     mic.quiet = middle(mic.levels);
@@ -149,7 +130,7 @@ function listen() {
   }
 
   const last = mic.heard && now - mic.heard.at < 600 ? mic.heard.hz : 0;
-  const heard = findPitch(spectrumOf(mic.samples), mic.around, mic.context.sampleRate, last);
+  const heard = findPitch(spectrumOf(samples, sampleRate), mic.around, sampleRate, last);
   if (heard) mic.heard = { hz: heard.hz, at: now };
   showNeedle(heard);
   if (!target) {
