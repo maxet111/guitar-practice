@@ -39,7 +39,7 @@ th, td { padding: 5px 6px; border: 1px solid var(--edge); text-align: left; font
 <body>
 <main>
   <div class="video"><div id="player"></div></div>
-  <h1>マイクの試し</h1>
+  <h1>マイクの試し（2回目）</h1>
   <p class="soft">音はこの端末の中だけで調べる。録音も送信もしない。</p>
 
   <h2>1. マイクを使う前の音を覚える</h2>
@@ -50,6 +50,7 @@ th, td { padding: 5px 6px; border: 1px solid var(--edge); text-align: left; font
   </div>
 
   <h2>2. アンプなしで6本弾く</h2>
+  <p>端末をギターの近くに置き、始めの約3秒は静かに待つ。</p>
   <button id="micOn">マイクを使う</button>
   <div id="live" hidden>
     <p id="task" role="status"></p>
@@ -68,10 +69,6 @@ th, td { padding: 5px 6px; border: 1px solid var(--edge); text-align: left; font
     </div>
     <p>動画の音</p><div class="row" data-ask="video"></div>
     <p>カウント音</p><div class="row" data-ask="count"></div>
-    <div id="fixBox" hidden>
-      <p>音を元に戻す処理を試せる。押した後にもう一度鳴らして、上の答えを選び直す。</p>
-      <button id="fix">音を戻す処理を試す</button>
-    </div>
   </div>
   <p id="afterWait" class="soft">マイクを止めると、ここに出る。</p>
 
@@ -82,8 +79,8 @@ th, td { padding: 5px 6px; border: 1px solid var(--edge); text-align: left; font
     <tbody id="results"></tbody>
   </table>
 </main>
-<script src="pitch.js?v=1"></script>
-<script src="test.js?v=1"></script>
+<script src="pitch.js?v=2"></script>
+<script src="test.js?v=2"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>
