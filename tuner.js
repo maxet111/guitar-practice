@@ -11,7 +11,7 @@ const REF_MAX = 445;
 const HIT = 3;           // 「合った」の幅（セント）
 const LISTEN_MS = 60;
 const WARM_MS = 900;     // マイクが動き出してから、聞く長さの分がたまるまで
-const SURE_FRAMES = 4;   // 続けてこの回数同じ弦に聞こえたら、その弦とみなす
+const SURE_FRAMES = 2;   // 続けてこの回数同じ弦に聞こえたら、その弦とみなす
 const SMOOTH = 7;        // 針は直近のこの回数の真ん中の値で動かす
 const HOLD_MS = 1500;    // 音が消えた後も、針を残しておく時間
 
@@ -55,7 +55,7 @@ async function startEar() {
     opened.close();
     return;
   }
-  ear = { ...opened, startedAt: performance.now(), quiet: makeQuiet() };
+  ear = { ...opened, startedAt: performance.now(), quiet: makeQuiet(), follow: makeFollower() };
   ear.track.onended = () => pauseEar();
   ear.timer = setInterval(listen, LISTEN_MS);
   showReading();
@@ -91,8 +91,7 @@ function listen() {
   const spectrum = spectrumOf(ear.hear(), ear.sampleRate);
   ear.quiet.learn(spectrum);
   if (!ear.quiet.level) return;
-  const last = recent.length && time - heardAt < 600 ? recent[recent.length - 1].hz : 0;
-  const heard = findPitch(spectrum, ear.quiet.level, ear.sampleRate, last);
+  const heard = ear.follow(spectrum, ear.quiet.level, ear.sampleRate, time);
   if (heard) {
     heardAt = time;
     recent = [...recent, { string: fixed === null ? nearestString(heard.hz) : fixed, hz: heard.hz }].slice(-SMOOTH);

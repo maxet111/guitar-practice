@@ -64,7 +64,7 @@ $('micOn').addEventListener('click', async () => {
   if (player && player.pauseVideo) player.pauseVideo();
   try {
     const ear = await openEar();
-    mic = { ear, startedAt: performance.now(), levels: [], quiet: null, around: makeQuiet() };
+    mic = { ear, startedAt: performance.now(), levels: [], quiet: null, around: makeQuiet(), follow: makeFollower() };
     mic.timer = setInterval(listen, FRAME_MS);
     info.mic = '使えた（' + ear.sampleRate + 'Hz）';
     $('live').hidden = false;
@@ -133,9 +133,7 @@ function listen() {
   mic.calmest = Math.min(mic.calmest, level);
   info.around = mic.quiet.toFixed(0) + 'dB（一番静かな時 ' + mic.calmest.toFixed(0) + 'dB）';
 
-  const last = mic.heard && now - mic.heard.at < 600 ? mic.heard.hz : 0;
-  const heard = findPitch(spectrum, mic.around.level, sampleRate, last);
-  if (heard) mic.heard = { hz: heard.hz, at: now };
+  const heard = mic.follow(spectrum, mic.around.level, sampleRate, now);
   showNeedle(heard);
   if (!target) {
     $('task').textContent = '6本とも終わり。針の動きを見たら、マイクを止める';
