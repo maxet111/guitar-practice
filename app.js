@@ -56,7 +56,18 @@ const data = load();
 data.stepStreak = data.stepStreak || 3; // 回数を選べるようになる前の記録には無い
 const alive = (list) => list.filter((item) => !item.deleted);
 const currentSong = () => data.songs.find((song) => song.id === data.songId);
-const currentSection = () => currentSong().sections.find((section) => section.id === data.sectionId);
+
+// 区間を選んでいない時は、曲全体を1つの区間として扱う。長さは再生して初めて分かる
+const WHOLE_ID = 'whole';
+const LENGTH_UNKNOWN = 36000;
+
+function wholeOf(song) {
+  if (!song.whole) song.whole = { id: WHOLE_ID, name: '曲全体', start: 0, end: LENGTH_UNKNOWN, rate: RATE_MAX, lead: 0, count: 0 };
+  return song.whole;
+}
+
+const isWhole = (section) => section.id === WHOLE_ID;
+const currentSection = () => alive(currentSong().sections).find((section) => section.id === data.sectionId) || wholeOf(currentSong());
 
 // ---- 表示 ----
 
@@ -65,7 +76,8 @@ function say(text) {
 }
 
 function parseTime(text) {
-  const match = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(text.trim());
+  // 日本語の入力のまま打った全角の数字と「：」も受け付ける
+  const match = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(text.normalize('NFKC').trim());
   if (!match) return null;
   const minutes = Number(match[1] || 0);
   const seconds = Number(match[2]);
@@ -80,7 +92,8 @@ function formatTime(value) {
 }
 
 const rangeText = (section) => formatTime(section.start) + '〜' + formatTime(section.end);
-const sectionText = (section) => rangeText(section) + (section.name ? ' ' + section.name : '');
+// 記録に写した区間には id が無いので、曲全体かどうかは始まりと名前で見分ける
+const sectionText = (section) => (section.start === 0 && section.name === '曲全体' ? section.name : rangeText(section) + (section.name ? ' ' + section.name : ''));
 
 function element(tag, text, parent) {
   const node = document.createElement(tag);
@@ -94,25 +107,23 @@ function fillSelect(select, items, label, selectedId) {
 }
 
 function showPicker() {
-  fillSelect($('song'), alive(data.songs), (song) => song.name, data.songId);
-  fillSelect($('section'), alive(currentSong().sections), sectionText, data.sectionId);
   const section = currentSection();
+  const whole = isWhole(section);
+  fillSelect($('song'), alive(data.songs), (song) => song.name, data.songId);
+  fillSelect($('section'), [...alive(currentSong().sections), wholeOf(currentSong())], sectionText, section.id);
   $('title').textContent = currentSong().name;
-  $('range').textContent = section ? sectionText(section) : '区間がまだ無い。「設定とメモ」で登録する';
-  $('section').disabled = !section;
-  $('updateSection').disabled = !section;
-  $('deleteSection').disabled = !section;
+  $('range').textContent = sectionText(section);
+  $('updateSection').disabled = whole;
+  $('deleteSection').disabled = whole;
   $('deleteSong').disabled = alive(data.songs).length < 2;
-  $('sectionName').value = section ? section.name : '';
-  $('start').value = section ? formatTime(section.start) : '';
-  $('end').value = section ? formatTime(section.end) : '';
+  $('sectionName').value = whole ? '' : section.name;
+  $('start').value = whole ? '' : formatTime(section.start);
+  $('end').value = whole ? '' : formatTime(section.end);
   showButtons();
 }
 
 function showButtons() {
-  const usable = ready && Boolean(currentSection());
-  $('cue').disabled = !currentSection();
-  for (const id of ['play', 'restart', 'slower', 'faster', 'hit']) $(id).disabled = !usable;
+  for (const id of ['play', 'restart', 'slower', 'faster', 'hit']) $(id).disabled = !ready;
 }
 
 function buildDial() {
@@ -337,8 +348,8 @@ function buildScale() {
   box.replaceChildren();
   needle = null;
   const section = currentSection();
-  if (!section) {
-    element('em', '区間がまだ無い。「設定とメモ」で登録すると、再生できる', box);
+  if (section.end === LENGTH_UNKNOWN) {
+    element('em', '再生すると、曲全体の目盛りが出る', box);
     showEntry();
     return;
   }
@@ -519,14 +530,29 @@ function finishLoop(ended) {
   if (ended) player.playVideo();
 }
 
+// 曲全体の終わりを、動画の長さに合わせる
+function learnLength() {
+  const whole = currentSection();
+  if (!isWhole(whole) || !String(player.getVideoUrl()).includes(currentSong().videoId)) return;
+  const length = player.getDuration();
+  if (!(length > 1)) return;
+  // 動画が終わりきると YouTube のおすすめが出るので、少し手前で頭に戻す
+  const end = Math.floor(length * 10 - 5) / 10;
+  if (whole.end === end) return;
+  whole.end = end;
+  save();
+  buildScale();
+}
+
 function poll() {
   const now = performance.now();
   const elapsed = Math.min(now - polledAt, 2000);
   polledAt = now;
-  const section = currentSection();
   if (!ready) return;
+  learnLength();
   showEntry();
-  if (!section || mustJump || (counting && !counting.video)) return;
+  const section = currentSection();
+  if (section.end === LENGTH_UNKNOWN || mustJump || (counting && !counting.video)) return;
   const state = player.getPlayerState();
   if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.ENDED) return;
   const position = player.getCurrentTime();
@@ -564,7 +590,9 @@ function onStateChange({ data: state }) {
     if (Math.round(player.getPlaybackRate() * 100) !== rate) player.setPlaybackRate(rate / 100);
     // 動画の画面から直接再生した時も、選んだ区間から始める
     if (pickedAt !== null) jumpTo(pickedAt);
-    else if (mustJump && currentSection()) jumpToStart();
+    // 曲全体なら、動画の画面で選んだ位置からそのまま続ける
+    else if (mustJump && isWhole(currentSection())) mustJump = false;
+    else if (mustJump) jumpToStart();
   }
   if (state === YT.PlayerState.PAUSED && practice && !counting) saveLog();
   showPlay();
@@ -574,7 +602,7 @@ window.onYouTubeIframeAPIReady = () => {
   const section = currentSection();
   player = new YT.Player('player', {
     videoId: currentSong().videoId,
-    playerVars: { playsinline: 1, rel: 0, start: Math.floor(section ? playFrom() : 0), origin: location.origin },
+    playerVars: { playsinline: 1, rel: 0, start: Math.floor(playFrom()), origin: location.origin },
     events: {
       onReady: () => {
         ready = true;
@@ -593,7 +621,7 @@ window.onYouTubeIframeAPIReady = () => {
 // ---- 曲と区間 ----
 
 function showLead() {
-  const section = currentSection() || {};
+  const section = currentSection();
   $('cue').value = section.count ? 'count' : section.lead ? 'lead' : 'none';
   $('lead').value = section.lead || LEAD_DEFAULT;
   $('count').value = section.count || COUNTS[0];
@@ -659,10 +687,10 @@ function openSelection(changeVideo) {
   resetStreak();
   const section = currentSection();
   if (ready) {
-    if (changeVideo) player.cueVideoById({ videoId: currentSong().videoId, startSeconds: section ? playFrom() : 0 });
+    if (changeVideo) player.cueVideoById({ videoId: currentSong().videoId, startSeconds: playFrom() });
     else player.pauseVideo();
   }
-  setRate(section ? section.rate : RATE_MAX);
+  setRate(section.rate);
   showLead();
   showPicker();
 }
@@ -670,7 +698,7 @@ function openSelection(changeVideo) {
 function selectSong(id) {
   data.songId = id;
   const first = alive(currentSong().sections)[0];
-  data.sectionId = first ? first.id : null;
+  data.sectionId = first ? first.id : WHOLE_ID;
   openSelection(true);
 }
 
@@ -682,6 +710,7 @@ function selectSection(id) {
 function readSectionForm() {
   const start = parseTime($('start').value);
   const end = parseTime($('end').value);
+  if (!$('start').value.trim() || !$('end').value.trim()) return { error: '始まりと終わりの時間を入れる' };
   if (start === null || end === null) return { error: '時間は 2:05 の形で入れる' };
   if (end - start < 1) return { error: '終わりは、始まりより1秒以上あとにする' };
   return { name: $('sectionName').value.trim(), start, end };
@@ -746,13 +775,13 @@ $('songForm').onsubmit = (event) => {
   data.songs.push(song);
   selectSong(song.id);
   event.target.reset();
-  saySong('曲を追加した。次は区間を追加する');
+  saySong('曲を追加した。曲全体を再生できる');
 };
 
 confirmTwice($('deleteSection'), () => {
   currentSection().deleted = true;
   const next = alive(currentSong().sections)[0];
-  selectSection(next ? next.id : null);
+  selectSection(next ? next.id : WHOLE_ID);
   saySection('区間を消した');
 });
 confirmTwice($('deleteSong'), () => {
@@ -810,7 +839,7 @@ function timeAt(event) {
 }
 
 $('scale').onpointerdown = (event) => {
-  if (!ready || !currentSection() || event.button !== 0) return;
+  if (!ready || !needle || event.button !== 0) return;
   $('scale').setPointerCapture(event.pointerId);
   dragAt = timeAt(event);
   showEntry();
@@ -845,7 +874,7 @@ $('noteForm').onsubmit = (event) => {
   data.logs.push({
     id: newId(), type: 'note', at: new Date().toISOString(), device: data.device,
     songId: data.songId, sectionId: data.sectionId, song: currentSong().name,
-    section: section ? { name: section.name, start: section.start, end: section.end } : null, text,
+    section: { name: section.name, start: section.start, end: section.end }, text,
   });
   $('note').value = '';
   saveLog();
