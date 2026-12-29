@@ -177,7 +177,10 @@ function finishTake(now) {
   const settled = smooth.filter((_, i) => right[i].age > 1000).sort((a, b) => a - b);
   const swing = settled.length < 10 ? null
     : (settled[Math.floor(settled.length * 0.95)] - settled[Math.floor(settled.length * 0.05)]) / 2;
+  // 弾いた直後だけ高いのか、ずっと揺れているのかを見分けるため、時間ごとの値も残す
+  const at = (second) => middle(smooth.filter((_, i) => Math.abs(right[i].age - second * 1000) < 250));
   target.result = {
+    course: [1, 2, 3].map((second) => at(second)),
     offset: middle(settled.length ? settled : smooth),
     swing,
     seconds: (right[right.length - 1].age) / 1000,
@@ -244,7 +247,7 @@ function show() {
     if (!result) return rowOf([number + '弦', other ? '別の音 ' + other.toFixed(0) + 'Hz' : '', '', '', '']);
     if (result.missed) return rowOf([number + '弦', '反応なし' + (other ? '（別の音 ' + other.toFixed(0) + 'Hz）' : ''), '', '', '']);
     return rowOf([
-      number + '弦', signed(result.offset), result.swing === null ? '短くて不明' : '±' + result.swing.toFixed(1),
+      number + '弦', signed(result.offset), (result.swing === null ? '短くて不明' : '±' + result.swing.toFixed(1)) + '（' + result.course.map((value) => (value === undefined ? 'なし' : signed(value))).join('、') + '）',
       result.seconds.toFixed(1) + '秒' + (result.wrong ? '（誤り' + Math.round(result.wrong / result.all * 100) + '% ' + result.wrongHz.toFixed(0) + 'Hz）' : ''),
       '+' + result.loud.toFixed(0) + 'dB',
     ]);
