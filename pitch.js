@@ -14,6 +14,9 @@ const ALONE = 40;          // 倍音が1つしか聞こえない時は、ここ�
 const FAINT = 7;           // 鳴っている弦が消えていく間は、ここまで弱くても追う
 const START_FRAMES = 3;    // 鳴り始めは、続けてこの回数聞こえたら弦とみなす
 const MOVE_FRAMES = 6;     // 鳴っている間に別の高さへ移るのに要る回数
+const PAST_FRAMES = 20;    // 急に強くなったかを、この回数前まで（約1.2秒）と比べる
+const LINGER_MS = 6000;    // 弦の音が消えた後、残った響きを疑う時間
+const RISE = 3;            // 弾いたとみなす強まり方（倍）
 const QUIET_FRAMES = 25;   // 周りの音を1回測るのに使う回数
 
 const cents = (hz, base) => 1200 * Math.log2(hz / base);
@@ -149,13 +152,36 @@ function findPitch(spectrum, quiet, sampleRate, last = 0) {
   return { hz: 2 ** (sum / weight), times };
 }
 
-// 続けて聞く時に使う。一瞬だけ別の高さに聞こえても飛ばず、しばらく続いた時だけ移る
+// 続けて聞く時に使う。一瞬だけ別の高さに聞こえても飛ばず、しばらく続いた時だけ移る。
+// 弾いていないのに残っている響き（ほかの弦や、ギターの部品）には移らない。弾いた音は急に強くなるので、それで見分ける
 function makeFollower() {
   let held = null;  // 今追っている高さ { hz, time }
   let others = [];  // 追っている高さから外れて、続けて聞こえた高さ
+  let past = [];    // 少し前までの音の強さ
   return (spectrum, quiet, sampleRate, time) => {
+    const width = sampleRate / thinOf(sampleRate) / SIZE;
+    const strength = (list, hz) => {
+      let sum = 0;
+      for (let n = 1; n <= 4; n += 1) {
+        const reach = 2 ** (NEAR / 1200);
+        const to = Math.min(list.length - 1, Math.ceil(hz * n * reach / width));
+        let top = 0;
+        for (let i = Math.floor(hz * n / reach / width); i <= to; i += 1) top = Math.max(top, list[i]);
+        sum += top;
+      }
+      return sum;
+    };
+    const plucked = (hz) => strength(spectrum, hz) > RISE * Math.min(...past.map((list) => strength(list, hz)));
+    const before = past[past.length - MOVE_FRAMES * 2];
+    past = [...past, spectrum].slice(-PAST_FRAMES);
+
     const last = held && time - held.time < 600 ? held.hz : 0;
-    const heard = findPitch(spectrum, quiet, sampleRate, last);
+    let heard = findPitch(spectrum, quiet, sampleRate, last);
+    // 前の弦が鳴り続けていても次の弦に気づけるよう、新しく強くなった音だけでも調べる
+    if (last && before) {
+      const added = findPitch(spectrum.map((value, i) => Math.max(0, value - before[i] * RISE)), quiet, sampleRate);
+      if (added && Math.abs(cents(added.hz, last)) > 60 && plucked(added.hz)) heard = added;
+    }
     if (!heard) {
       others = [];
       return null;
@@ -164,6 +190,8 @@ function makeFollower() {
     if (!last || !near(last)) {
       others = others.length && near(others[others.length - 1]) ? [...others, heard.hz] : [heard.hz];
       if (others.length < (last ? MOVE_FRAMES : START_FRAMES)) return null;
+      const fresh = !held || time - held.time > LINGER_MS;
+      if (!fresh && !near(held.hz) && !plucked(heard.hz)) return null;
     }
     others = [];
     held = { hz: heard.hz, time };
