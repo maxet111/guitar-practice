@@ -36,6 +36,7 @@ button:disabled { opacity: .45; cursor: default; }
 #marks i.mid { height: 16px; }
 #marks i.entry { height: 26px; }
 #marks span { position: absolute; top: 10px; font-size: 14px; }
+#marks em { display: grid; place-items: center; height: 100%; font-style: normal; font-size: 14px; line-height: 1.4; text-align: center; }
 #marks b { position: absolute; inset: 0 auto 0 0; width: 3px; margin-left: -1px; background: var(--needle); }
 #beats { display: flex; flex-wrap: wrap; height: 100%; align-items: center; }
 #beats span { flex: 1; text-align: center; font-size: 34px; line-height: 1; color: var(--line); }
@@ -67,6 +68,8 @@ button:disabled { opacity: .45; cursor: default; }
 #streak { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; max-width: 90px; }
 #streak b { width: 10px; height: 10px; border: 1.5px solid var(--brass-ink); border-radius: 50%; }
 #streak b.on { background: var(--brass-ink); }
+
+#sheetOpen { display: none; }
 
 /* 設定とメモ */
 #sheet { grid-area: panel; display: grid; align-content: start; gap: 12px; }
@@ -104,7 +107,8 @@ details form { padding: 14px 0; }
     padding: 0 max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   main:not(.settings) header { display: none; }
-  main:not(.settings) .video { margin: 0; justify-self: center; width: min(100%, 100vh * 16 / 9); }
+  main:not(.settings) .video { margin: 0; justify-self: center; width: min(100%, (100vh - 52px) * 16 / 9); width: min(100%, (100dvh - 52px) * 16 / 9); }
+  main.noScale:not(.settings) .video { width: min(100%, 100vh * 16 / 9); width: min(100%, 100dvh * 16 / 9); }
   main:not(.settings) #scale { height: 42px; }
   main:not(.settings) #marks span { top: 2px; font-size: 13px; }
   main:not(.settings) #marks i.entry { height: 20px; }
@@ -120,6 +124,25 @@ details form { padding: 14px 0; }
   main:not(.settings) .pads span[id$="Label"] { display: none; }
   main:not(.settings) .pads #hit { order: -1; width: 104px; height: 104px; gap: 4px; font-size: 20px; }
   main:not(.settings) .round.pad { width: 56px; height: 56px; }
+  main.noScale:not(.settings) #scale { display: none; }
+  #controls #sheetOpen { display: block; min-height: 34px; }
+
+  /* 設定を開いている間だけ、動画を左に小さくして右に設定を出す */
+  main.settings {
+    grid-template: "video head" auto "video panel" auto "scale panel" 1fr / minmax(0, 45fr) minmax(0, 55fr);
+    height: 100vh; height: 100dvh; min-height: 0; max-width: none; gap: 6px 20px;
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 env(safe-area-inset-left);
+  }
+  main.settings .video { margin: 0; align-self: start; }
+  main.settings header { padding-top: 4px; }
+  main.settings #scale { display: block; }
+  main.settings #entryText { display: inline; }
+  main.settings #sheet { min-height: 0; overflow-y: auto; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  main:not(.settings) .pads #hit { width: 86px; height: 86px; }
+  main:not(.settings) .round.pad { width: 48px; height: 48px; }
+  main:not(.settings) .steps .round { width: 42px; height: 42px; }
 }
 @media (min-width: 900px) and (min-height: 501px) {
   main {
