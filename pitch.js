@@ -16,6 +16,8 @@ const START_FRAMES = 3;    // 鳴り始めは、続けてこの回数聞こえ�
 const MOVE_FRAMES = 6;     // 鳴っている間に別の高さへ移るのに要る回数
 const PAST_FRAMES = 20;    // 急に強くなったかを、この回数前まで（約1.2秒）と比べる
 const LINGER_MS = 6000;    // 弦の音が消えた後、残った響きを疑う時間
+const RECENT_FRAMES = 8;   // 直前のこの回数は、弾いた音がたまる途中なので比べない
+const SETTLE_MS = 800;     // 弾いた音がたまりきるまで
 const RISE = 3;            // 弾いたとみなす強まり方（倍）
 const QUIET_FRAMES = 25;   // 周りの音を1回測るのに使う回数
 
@@ -143,20 +145,19 @@ function findPitch(spectrum, quiet, sampleRate, last = 0) {
   const same = last && Math.abs(cents(best.match[0].hz / best.match[0].n, last)) < 60;
   if (best.match.length < 2 && times < ALONE && !same) return null;
   // 低い倍音ほど弦の高さに忠実（高い倍音は、弦の硬さで少し高くずれる）
+  // 響き残った別の弦と重なった倍音が1つあっても引っ張られないよう、平均ではなく、強さで重みを付けた真ん中の値を採る
+  const low = best.match.filter((one, i) => one.n <= 4 || i === 0).sort((x, y) => x.hz / x.n - y.hz / y.n);
+  const half = low.reduce((sum, one) => sum + one.size, 0) / 2;
   let sum = 0;
-  let weight = 0;
-  for (const { n, hz, size } of best.match.filter((one, i) => one.n <= 4 || i === 0)) {
-    sum += Math.log2(hz / n) * size;
-    weight += size;
-  }
-  return { hz: 2 ** (sum / weight), times };
+  const center = low.find((one) => { sum += one.size; return sum >= half; });
+  return { hz: center.hz / center.n, times };
 }
 
 // 続けて聞く時に使う。一瞬だけ別の高さに聞こえても飛ばず、しばらく続いた時だけ移る。
 // 弾いていないのに残っている響き（ほかの弦や、ギターの部品）には移らない。弾いた音は急に強くなるので、それで見分ける
 function makeFollower() {
-  let held = null;  // 今追っている高さ { hz, time }
-  let others = [];  // 追っている高さから外れて、続けて聞こえた高さ
+  let held = null;  // 今追っている高さ { hz, time, since }
+  let others = [];  // 追っている高さから外れて、続けて聞こえた高さ { hz, plucked }
   let past = [];    // 少し前までの音の強さ
   return (spectrum, quiet, sampleRate, time) => {
     const width = sampleRate / thinOf(sampleRate) / SIZE;
@@ -171,14 +172,16 @@ function makeFollower() {
       }
       return sum;
     };
-    const plucked = (hz) => strength(spectrum, hz) > RISE * Math.min(...past.map((list) => strength(list, hz)));
+    // 弾いた時に一緒に鳴り出した響きも、少し後には強まらなくなる。直前の強さと比べれば、新しく弾いた音と分けられる
+    const earlier = past.slice(0, -RECENT_FRAMES);
+    const plucked = (hz) => strength(spectrum, hz) > RISE * Math.max(0, ...earlier.map((list) => strength(list, hz)));
     const before = past[past.length - MOVE_FRAMES * 2];
     past = [...past, spectrum].slice(-PAST_FRAMES);
 
     const last = held && time - held.time < 600 ? held.hz : 0;
     let heard = findPitch(spectrum, quiet, sampleRate, last);
     // 前の弦が鳴り続けていても次の弦に気づけるよう、新しく強くなった音だけでも調べる
-    if (last && before) {
+    if (last && before && time - held.since > SETTLE_MS) {
       const added = findPitch(spectrum.map((value, i) => Math.max(0, value - before[i] * RISE)), quiet, sampleRate);
       if (added && Math.abs(cents(added.hz, last)) > 60 && plucked(added.hz)) heard = added;
     }
@@ -188,13 +191,15 @@ function makeFollower() {
     }
     const near = (hz) => Math.abs(cents(heard.hz, hz)) < 60;
     if (!last || !near(last)) {
-      others = others.length && near(others[others.length - 1]) ? [...others, heard.hz] : [heard.hz];
+      if (!others.length || !near(others[others.length - 1].hz)) others = [];
+      others.push({ hz: heard.hz, plucked: plucked(heard.hz) });
       if (others.length < (last ? MOVE_FRAMES : START_FRAMES)) return null;
       const fresh = !held || time - held.time > LINGER_MS;
-      if (!fresh && !near(held.hz) && !plucked(heard.hz)) return null;
+      if (!fresh && !near(held.hz) && !others.some((one) => one.plucked)) return null;
     }
+    const since = held && near(held.hz) ? held.since : time;
     others = [];
-    held = { hz: heard.hz, time };
+    held = { hz: heard.hz, time, since };
     return heard;
   };
 }
