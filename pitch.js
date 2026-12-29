@@ -9,6 +9,9 @@ const HIGHEST = 370;
 const TOP = 1400;          // これより高い音は見ない
 const NEAR = 30;           // 倍音とみなすずれの幅（セント）
 const ENOUGH = 16;         // 周りの音の何倍あれば弦の音とみなすか
+const ALONE = 40;          // 倍音が1つしか聞こえない時は、ここまで強くなければ物音とみなす
+const FAINT = 7;           // 鳴っている弦が消えていく間は、ここまで弱くても追う
+const QUIET_FRAMES = 25;   // 周りの音を1回測るのに使う回数
 
 const cents = (hz, base) => 1200 * Math.log2(hz / base);
 
@@ -51,26 +54,54 @@ function spectrumOf(samples, sampleRate) {
   return Float64Array.from({ length: SIZE / 2 }, (_, i) => re[i] * re[i] + im[i] * im[i]);
 }
 
-// 「周りの音」の平均。隣り合う高さともならして、たまたまの凹凸を消す
+// 「周りの音」の平均。測る時間が短く、高さごとの値はたまたま小さく出ることがある。
+// 近くの高さともならし、狭い幅と広い幅の大きい方を採って、小さく見積もるのを防ぐ
 function averageOf(spectra) {
-  const mean = spectra[0].map((_, i) => spectra.reduce((sum, s) => sum + s[i], 0) / spectra.length);
-  return mean.map((_, i) => {
-    const from = Math.max(0, i - 8);
-    const part = mean.subarray(from, i + 9);
-    return part.reduce((sum, value) => sum + value, 0) / part.length;
-  });
+  const sums = new Float64Array(spectra[0].length + 1); // 端からの合計
+  for (let i = 0; i < spectra[0].length; i += 1) {
+    sums[i + 1] = sums[i] + spectra.reduce((sum, one) => sum + one[i], 0) / spectra.length;
+  }
+  const around = (i, reach) => {
+    const from = Math.max(0, i - reach);
+    const to = Math.min(sums.length - 1, i + reach + 1);
+    return (sums[to] - sums[from]) / (to - from);
+  };
+  return spectra[0].map((_, i) => Math.max(around(i, 8), around(i, 40)));
+}
+
+// 「周りの音」を覚える。始めに物音が混じっても、後で静かになった高さから順に下げていく
+function makeQuiet() {
+  let spectra = [];
+  const memory = {
+    level: null, // 測り終わるまで null
+    learn(spectrum) {
+      spectra.push(spectrum);
+      if (spectra.length < QUIET_FRAMES) return;
+      const latest = averageOf(spectra);
+      spectra = [];
+      memory.level = memory.level ? memory.level.map((value, i) => (latest[i] < value * 0.3 ? latest[i] : value)) : latest;
+    },
+  };
+  return memory;
 }
 
 // 周りの音より強い山を、強い順に拾う。山の頂は、隣との差から細かく求める
-function peaksOf(spectrum, quiet, width) {
+// 直前に聞こえた弦（last）の倍音の所だけは、消えかけの弱い山も拾う
+function peaksOf(spectrum, quiet, width, last) {
   const peaks = [];
   const end = Math.min(spectrum.length - 1, Math.floor(TOP / width));
   for (let i = Math.floor(LOWEST / width); i < end; i += 1) {
-    if (spectrum[i] <= spectrum[i - 1] || spectrum[i] < spectrum[i + 1] || spectrum[i] < ENOUGH * quiet[i]) continue;
+    if (spectrum[i] <= spectrum[i - 1] || spectrum[i] < spectrum[i + 1] || spectrum[i] < FAINT * quiet[i]) continue;
     const [a, b, c] = [spectrum[i - 1], spectrum[i], spectrum[i + 1]].map((value) => Math.log(value + 1e-30));
     const hz = (i + (a - c) / (2 * (a - 2 * b + c) || 1)) * width;
+    if (spectrum[i] < ENOUGH * quiet[i]) {
+      const n = last ? Math.round(hz / last) : 0;
+      if (n < 1 || n > 4 || Math.abs(cents(hz, last * n)) > 15) continue;
+    }
     peaks.push({ hz, size: Math.sqrt(spectrum[i]), times: spectrum[i] / quiet[i] });
   }
+  // 弱い山が1つだけなら、たまたまの雑音かもしれない
+  if (peaks.length < 2 && !peaks.some((peak) => peak.times >= ENOUGH)) return [];
   peaks.sort((a, b) => b.size - a.size);
   return peaks.filter((peak) => peak.size > peaks[0].size * 0.05).slice(0, 12);
 }
@@ -78,7 +109,7 @@ function peaksOf(spectrum, quiet, width) {
 // 戻り値は { hz, times }。times は周りの音の何倍か。弦の音が見つからなければ null
 // last は直前に聞こえた高さ。音が消えていく時に、響き残った別の弦へ移りにくくするために使う
 function findPitch(spectrum, quiet, sampleRate, last = 0) {
-  const peaks = peaksOf(spectrum, quiet, sampleRate / thinOf(sampleRate) / SIZE);
+  const peaks = peaksOf(spectrum, quiet, sampleRate / thinOf(sampleRate) / SIZE, last);
   if (!peaks.length) return null;
   const total = peaks.reduce((sum, peak) => sum + peak.size, 0);
   let best = null;
@@ -102,6 +133,9 @@ function findPitch(spectrum, quiet, sampleRate, last = 0) {
       if (!best || score > best.score) best = { score, match };
     }
   }
+  const times = Math.max(...best.match.map((one) => one.times));
+  const same = last && Math.abs(cents(best.match[0].hz / best.match[0].n, last)) < 60;
+  if (best.match.length < 2 && times < ALONE && !same) return null;
   // 低い倍音ほど弦の高さに忠実（高い倍音は、弦の硬さで少し高くずれる）
   let sum = 0;
   let weight = 0;
@@ -109,7 +143,7 @@ function findPitch(spectrum, quiet, sampleRate, last = 0) {
     sum += Math.log2(hz / n) * size;
     weight += size;
   }
-  return { hz: 2 ** (sum / weight), times: Math.max(...best.match.map((one) => one.times)) };
+  return { hz: 2 ** (sum / weight), times };
 }
 
 // マイクを使い始める。ボタンを押した時に呼ばないと、iPhone で動かない

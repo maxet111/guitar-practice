@@ -54,7 +54,7 @@ document.querySelectorAll('.playCount').forEach((button) => button.addEventListe
 // ---- マイク ----
 
 const info = { mic: '未実施', video: '未回答', count: '未回答', fix: '' };
-let mic = null;      // { ear, timer, startedAt, levels, spectra, quiet, around }
+let mic = null;      // { ear, timer, startedAt, levels, quiet, around, calmest }
 let target = null;   // 測っている弦
 let take = null;     // 弾き始めてからの記録 { startedAt, frames, peak }
 let recent = [];     // 針をなめらかにするための直近の値
@@ -64,7 +64,7 @@ $('micOn').addEventListener('click', async () => {
   if (player && player.pauseVideo) player.pauseVideo();
   try {
     const ear = await openEar();
-    mic = { ear, startedAt: performance.now(), levels: [], spectra: [], quiet: null, around: null };
+    mic = { ear, startedAt: performance.now(), levels: [], quiet: null, around: makeQuiet() };
     mic.timer = setInterval(listen, FRAME_MS);
     info.mic = '使えた（' + ear.sampleRate + 'Hz）';
     $('live').hidden = false;
@@ -112,6 +112,7 @@ function next() {
 function listen() {
   const samples = mic.ear.hear();
   const { sampleRate } = mic.ear;
+  const spectrum = spectrumOf(samples, sampleRate);
   const now = performance.now();
   const power = samples.reduce((sum, value) => sum + value * value, 0) / samples.length;
   const level = 10 * Math.log10(power + 1e-12);
@@ -121,16 +122,19 @@ function listen() {
     // 立ち上がりの無音は、周りの音の大きさに入れない
     if (now - mic.startedAt > 900) {
       mic.levels.push(level);
-      mic.spectra.push(spectrumOf(samples, sampleRate));
+      mic.around.learn(spectrum);
     }
-    if (now - mic.startedAt < QUIET_MS || mic.levels.length < 10) return;
+    if (now - mic.startedAt < QUIET_MS || !mic.around.level) return;
     mic.quiet = middle(mic.levels);
-    mic.around = averageOf(mic.spectra);
-    mic.spectra = [];
+    mic.calmest = mic.quiet;
+  } else {
+    mic.around.learn(spectrum);
   }
+  mic.calmest = Math.min(mic.calmest, level);
+  info.around = mic.quiet.toFixed(0) + 'dB（一番静かな時 ' + mic.calmest.toFixed(0) + 'dB）';
 
   const last = mic.heard && now - mic.heard.at < 600 ? mic.heard.hz : 0;
-  const heard = findPitch(spectrumOf(samples, sampleRate), mic.around, sampleRate, last);
+  const heard = findPitch(spectrum, mic.around.level, sampleRate, last);
   if (heard) mic.heard = { hz: heard.hz, at: now };
   showNeedle(heard);
   if (!target) {
@@ -140,8 +144,11 @@ function listen() {
   if (!take) {
     $('task').textContent = target.number + '弦を1回弾いて、鳴らしたまま待つ';
     if (!heard) return;
-    // 前に弾いた弦の余韻を、次の弦と間違えない
-    if (nearest(heard.hz) !== target && now - (mic.doneAt || 0) < 2500) return;
+    // 前に弾いた弦の余韻や物音では、測り始めない
+    if (nearest(heard.hz) !== target) {
+      target.other = heard.hz;
+      return;
+    }
     take = { startedAt: now, frames: [], peak: level };
   }
   $('task').textContent = target.number + '弦を測っている';
@@ -177,6 +184,7 @@ function finishTake(now) {
     swing,
     seconds: (right[right.length - 1].age) / 1000,
     wrong: take.frames.length - right.length,
+    wrongHz: middle(take.frames.filter((frame) => nearest(frame.hz) !== target).map((frame) => frame.hz)),
     all: take.frames.length,
     loud,
   };
@@ -231,6 +239,7 @@ function show() {
     ['使った後の動画の音', info.video],
     ['使った後のカウント音', info.count],
   ];
+  if (info.around) rows.push(['始めの周りの音', info.around]);
   if (info.fix) rows.push(['音を戻す処理', info.fix]);
   $('info').replaceChildren(...rows.map(rowOf));
   $('results').replaceChildren(...STRINGS.map(({ number, result, other }) => {
@@ -238,7 +247,7 @@ function show() {
     if (result.missed) return rowOf([number + '弦', '反応なし' + (other ? '（別の音 ' + other.toFixed(0) + 'Hz）' : ''), '', '', '']);
     return rowOf([
       number + '弦', signed(result.offset), result.swing === null ? '短くて不明' : '±' + result.swing.toFixed(1),
-      result.seconds.toFixed(1) + '秒' + (result.wrong ? '（誤り' + Math.round(result.wrong / result.all * 100) + '%）' : ''),
+      result.seconds.toFixed(1) + '秒' + (result.wrong ? '（誤り' + Math.round(result.wrong / result.all * 100) + '% ' + result.wrongHz.toFixed(0) + 'Hz）' : ''),
       '+' + result.loud.toFixed(0) + 'dB',
     ]);
   }));

@@ -11,7 +11,6 @@ const REF_MAX = 445;
 const HIT = 3;           // 「合った」の幅（セント）
 const LISTEN_MS = 60;
 const WARM_MS = 900;     // マイクが動き出してから、聞く長さの分がたまるまで
-const QUIET_FRAMES = 25; // 周りの音を測る回数（約1.5秒）
 const SURE_FRAMES = 4;   // 続けてこの回数同じ弦に聞こえたら、その弦とみなす
 const SMOOTH = 7;        // 針は直近のこの回数の真ん中の値で動かす
 const HOLD_MS = 1500;    // 音が消えた後も、針を残しておく時間
@@ -56,7 +55,7 @@ async function startEar() {
     opened.close();
     return;
   }
-  ear = { ...opened, startedAt: performance.now(), spectra: [], quiet: null, quietPower: 0 };
+  ear = { ...opened, startedAt: performance.now(), quiet: makeQuiet() };
   ear.track.onended = () => pauseEar();
   ear.timer = setInterval(listen, LISTEN_MS);
   showReading();
@@ -86,26 +85,14 @@ function forget() {
   now = null;
 }
 
-const powerOf = (spectrum) => spectrum.reduce((sum, value) => sum + value, 0);
-
-// 始めに周りの音を測る。その間に弾いてしまっても、後で静かになったら測り直す
-function learnQuiet(spectrum) {
-  ear.spectra = [...ear.spectra, spectrum].slice(-QUIET_FRAMES);
-  if (ear.spectra.length < QUIET_FRAMES) return;
-  const power = Math.max(...ear.spectra.map(powerOf));
-  if (ear.quiet && power > ear.quietPower * 0.5) return;
-  ear.quiet = averageOf(ear.spectra);
-  ear.quietPower = power;
-}
-
 function listen() {
   const time = performance.now();
   if (time - ear.startedAt < WARM_MS) return;
   const spectrum = spectrumOf(ear.hear(), ear.sampleRate);
-  learnQuiet(spectrum);
-  if (!ear.quiet) return;
+  ear.quiet.learn(spectrum);
+  if (!ear.quiet.level) return;
   const last = recent.length && time - heardAt < 600 ? recent[recent.length - 1].hz : 0;
-  const heard = findPitch(spectrum, ear.quiet, ear.sampleRate, last);
+  const heard = findPitch(spectrum, ear.quiet.level, ear.sampleRate, last);
   if (heard) {
     heardAt = time;
     recent = [...recent, { string: fixed === null ? nearestString(heard.hz) : fixed, hz: heard.hz }].slice(-SMOOTH);
@@ -146,7 +133,7 @@ function showReading() {
   if (!frames.length) {
     box.className = '';
     showString(fixed);
-    if (!ear.quiet) showWords('弾かずに待つ', '周りの音を測っている');
+    if (!ear.quiet.level) showWords('弾かずに待つ', '周りの音を測っている');
     else showWords(fixed === null ? '弦を1本弾く' : stringNo(fixed) + 'を弾く', '');
     return;
   }
