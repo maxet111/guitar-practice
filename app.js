@@ -102,23 +102,35 @@ function element(tag, text, parent) {
   return node;
 }
 
-function fillSelect(select, items, label, selectedId) {
-  select.replaceChildren(...items.map((item) => new Option(label(item), item.id, false, item.id === selectedId)));
+// 選択肢を全部ボタンで並べる。作り直しても、キー操作の位置は保つ
+function showChoices(box, choices, picked, pick) {
+  const focused = [...box.children].indexOf(document.activeElement);
+  box.replaceChildren(...choices.map(({ value, label, side }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-pressed', value === picked);
+    element('span', label, button);
+    if (side) element('span', side, button);
+    button.onclick = () => { if (value !== picked) pick(value); };
+    return button;
+  }));
+  if (focused >= 0 && box.children[focused]) box.children[focused].focus({ preventScroll: true });
 }
 
 function showPicker() {
   const section = currentSection();
   const whole = isWhole(section);
-  fillSelect($('song'), alive(data.songs), (song) => song.name, data.songId);
-  fillSelect($('section'), [...alive(currentSong().sections), wholeOf(currentSong())], sectionText, section.id);
+  const songs = alive(data.songs);
+  showChoices($('sections'), [
+    { value: WHOLE_ID, label: '曲全体' },
+    ...alive(currentSong().sections).map((item) => ({ value: item.id, label: item.name || '名前なし', side: rangeText(item) })),
+  ], section.id, selectSection);
+  showChoices($('songs'), songs.map((song) => ({ value: song.id, label: song.name })), data.songId, selectSong);
   $('title').textContent = currentSong().name;
   $('range').textContent = sectionText(section);
-  $('updateSection').disabled = whole;
-  $('deleteSection').disabled = whole;
-  $('deleteSong').disabled = alive(data.songs).length < 2;
-  $('sectionName').value = whole ? '' : section.name;
-  $('start').value = whole ? '' : formatTime(section.start);
-  $('end').value = whole ? '' : formatTime(section.end);
+  $('editSection').hidden = whole;
+  $('deleteSong').hidden = songs.length < 2;
+  closeForms();
   showButtons();
 }
 
@@ -622,19 +634,22 @@ window.onYouTubeIframeAPIReady = () => {
 
 function showLead() {
   const section = currentSection();
-  $('cue').value = section.count ? 'count' : section.lead ? 'lead' : 'none';
-  $('lead').value = section.lead || LEAD_DEFAULT;
-  $('count').value = section.count || COUNTS[0];
+  showChoices($('cue'), [
+    { value: 'none', label: 'なし' }, { value: 'lead', label: '助走' }, { value: 'count', label: 'カウント音' },
+  ], section.count ? 'count' : section.lead ? 'lead' : 'none', (cue) => {
+    setCue(cue === 'lead' ? LEAD_DEFAULT : 0, cue === 'count' ? COUNTS[0] : 0);
+  });
+  showChoices($('lead'), LEADS.map((value) => ({ value, label: value + '秒' })), section.lead, (lead) => setCue(lead, 0));
+  showChoices($('count'), COUNTS.map((value) => ({ value, label: value + '回' })), section.count, (count) => setCue(0, count));
   $('leadBox').hidden = !section.lead;
   $('countBox').hidden = !section.count;
   $('tempo').hidden = !section.count;
+  sayTempo(currentSong().bpm ? '' : '曲の速さを入れると、カウント音が鳴る');
   $('bpm').value = currentSong().bpm || '';
   buildScale();
 }
 
-// iPhone では目盛りの下の表示が画面の外に出るので、入力欄のそばにも出す
 function sayTempo(text) {
-  say(text);
   $('tempoMessage').textContent = text;
 }
 
@@ -645,17 +660,15 @@ function setCue(lead, count) {
   if (count) wakeAudio();
   save();
   showLead();
-  if (count && !currentSong().bpm) sayTempo('曲の速さを入れると、カウント音が鳴る');
 }
 
 function setBpm(value) {
   if (!(value >= BPM_MIN && value <= BPM_MAX)) {
-    sayTempo('曲の速さは ' + BPM_MIN + '〜' + BPM_MAX + ' で入れる');
     showLead();
+    sayTempo('曲の速さは ' + BPM_MIN + '〜' + BPM_MAX + ' で入れる');
     return;
   }
   currentSong().bpm = value;
-  sayTempo('');
   showLead();
   save();
 }
@@ -741,6 +754,38 @@ function confirmTwice(button, action) {
   };
 }
 
+// ---- 登録の欄 ----
+// ボタンを押した時だけ一覧の下に開く
+
+let editing = false; // 今の区間を直しているか、新しく足しているか
+
+function openSectionForm(edit) {
+  const section = currentSection();
+  editing = edit;
+  $('start').value = edit ? formatTime(section.start) : '';
+  $('end').value = edit ? formatTime(section.end) : '';
+  $('sectionName').value = edit ? section.name : '';
+  $('saveSection').textContent = edit ? '直した内容で保存' : '区間を追加';
+  $('deleteSection').hidden = !edit;
+  saySection('');
+  $('sectionButtons').hidden = true;
+  $('sectionForm').hidden = false;
+}
+
+function openSongForm() {
+  $('songForm').reset();
+  saySong('');
+  $('addSong').hidden = true;
+  $('songForm').hidden = false;
+}
+
+function closeForms() {
+  $('sectionForm').hidden = true;
+  $('songForm').hidden = true;
+  $('sectionButtons').hidden = false;
+  $('addSong').hidden = false;
+}
+
 const saySection = (text) => { $('sectionMessage').textContent = text; };
 const saySong = (text) => { $('songMessage').textContent = text; };
 
@@ -751,16 +796,14 @@ $('sectionForm').onsubmit = (event) => {
     saySection(values.error);
     return;
   }
-  if (event.submitter && event.submitter.value === 'update') {
+  if (editing) {
     Object.assign(currentSection(), values);
     selectSection(data.sectionId);
-    saySection('区間を直した');
     return;
   }
   const section = { id: newId(), ...values, rate: RATE_MAX, lead: LEAD_DEFAULT };
   currentSong().sections.push(section);
   selectSection(section.id);
-  saySection('区間を追加した');
 };
 
 $('songForm').onsubmit = (event) => {
@@ -774,20 +817,16 @@ $('songForm').onsubmit = (event) => {
   const song = { id: newId(), name, videoId, sections: [] };
   data.songs.push(song);
   selectSong(song.id);
-  event.target.reset();
-  saySong('曲を追加した。曲全体を再生できる');
 };
 
 confirmTwice($('deleteSection'), () => {
   currentSection().deleted = true;
   const next = alive(currentSong().sections)[0];
   selectSection(next ? next.id : WHOLE_ID);
-  saySection('区間を消した');
 });
 confirmTwice($('deleteSong'), () => {
   currentSong().deleted = true;
   selectSong(alive(data.songs)[0].id);
-  saySong('曲を消した');
 });
 
 for (const id of ['start', 'end']) {
@@ -796,38 +835,85 @@ for (const id of ['start', 'end']) {
 
 // ---- 操作 ----
 
-$('song').onchange = (event) => selectSong(event.target.value);
-$('section').onchange = (event) => selectSection(event.target.value);
+$('addSection').onclick = () => openSectionForm(false);
+$('editSection').onclick = () => openSectionForm(true);
+$('addSong').onclick = openSongForm;
+$('closeSection').onclick = closeForms;
+$('closeSong').onclick = closeForms;
 $('play').onclick = togglePlay;
 $('restart').onclick = restart;
 $('hit').onclick = hit;
 $('slower').onclick = () => setRate(rate - RATE_STEP);
 $('faster').onclick = () => setRate(rate + RATE_STEP);
-$('cue').onchange = ({ target: { value } }) => {
-  setCue(value === 'lead' ? LEAD_DEFAULT : 0, value === 'count' ? COUNTS[0] : 0);
-};
-$('lead').onchange = (event) => setCue(Number(event.target.value), 0);
-$('count').onchange = (event) => setCue(0, Number(event.target.value));
-function toggleSheet() {
+
+const TABS = ['曲と区間', '練習', 'メモと記録'];
+
+function showTab() {
+  const tab = data.tab || 0;
+  showChoices($('tabs'), TABS.map((label, value) => ({ value, label })), tab, (next) => {
+    data.tab = next;
+    save();
+    closeForms();
+    showTab();
+    document.querySelector('.pages').scrollTop = 0;
+  });
+  document.querySelectorAll('.page').forEach((page, i) => { page.hidden = i !== tab; });
+}
+
+let openedBy = null;
+
+function toggleSheet(event) {
   const open = $('sheet').hidden;
   $('sheet').hidden = !open;
   $('controls').hidden = open;
   document.querySelector('main').classList.toggle('settings', open);
-  $('sheetToggle').textContent = open ? '戻る' : '設定とメモ';
-  $('sheetToggle').setAttribute('aria-expanded', open);
+  if (open) {
+    openedBy = event.currentTarget;
+    closeForms();
+    scrollTo(0, 0);
+    $('sheetClose').focus();
+  } else {
+    openedBy.focus();
+  }
 }
-$('sheetToggle').onclick = toggleSheet;
-$('sheetOpen').onclick = toggleSheet;
+for (const id of ['sheetToggle', 'sheetOpen', 'sheetClose']) $(id).onclick = toggleSheet;
 
 function showWideScale() {
-  $('wideScale').value = data.hideWideScale ? 'hide' : 'show';
-  document.querySelector('main').classList.toggle('noScale', Boolean(data.hideWideScale));
+  const hide = Boolean(data.hideWideScale);
+  showChoices($('wideScale'), [{ value: false, label: '出す' }, { value: true, label: '隠す' }], hide, (next) => {
+    data.hideWideScale = next;
+    save();
+    showWideScale();
+  });
+  document.querySelector('main').classList.toggle('noScale', hide);
 }
-$('wideScale').onchange = (event) => {
-  data.hideWideScale = event.target.value === 'hide';
+
+// 0回は「自動では上げない」
+function showStepStreak() {
+  const count = data.auto ? data.stepStreak : 0;
+  const text = $('stepStreak');
+  text.replaceChildren();
+  if (count) {
+    element('b', count, text);
+    text.append(count === 1 ? ' 回弾けたら' : ' 回続けて弾けたら');
+  } else {
+    text.textContent = '自動では上げない';
+  }
+  $('streakLess').disabled = count === 0;
+  $('streakMore').disabled = count === STEP_STREAK_MAX;
+}
+
+function changeStepStreak(by) {
+  const count = (data.auto ? data.stepStreak : 0) + by;
+  data.auto = count > 0;
+  if (count) data.stepStreak = count;
+  resetStreak();
   save();
-  showWideScale();
-};
+  showStepStreak();
+}
+$('streakLess').onclick = () => changeStepStreak(-1);
+$('streakMore').onclick = () => changeStepStreak(1);
+
 function timeAt(event) {
   const box = $('scale').getBoundingClientRect();
   const from = playFrom();
@@ -881,7 +967,9 @@ $('noteForm').onsubmit = (event) => {
 };
 
 document.addEventListener('keydown', (event) => {
-  if (event.target.closest('input, textarea, select, summary') || event.metaKey || event.ctrlKey || event.altKey || $('play').disabled) return;
+  if (event.target.closest('input, textarea') || event.metaKey || event.ctrlKey || event.altKey || $('play').disabled) return;
+  // 設定のボタンでは、スペースはそのボタンを押す
+  if (event.key === ' ' && event.target.closest('#sheet button')) return;
   const actions = {
     ' ': togglePlay,
     r: restart,
@@ -899,20 +987,10 @@ document.addEventListener('keydown', (event) => {
 addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
-for (const seconds of LEADS) $('lead').append(new Option(seconds + '秒', seconds));
-for (const count of COUNTS) $('count').append(new Option(count + '回', count));
-$('stepStreak').append(new Option('自動では上げない', 0));
-for (let n = 1; n <= STEP_STREAK_MAX; n += 1) $('stepStreak').append(new Option(n === 1 ? '1回弾けたら' : n + '回続けて弾けたら', n));
-$('stepStreak').value = data.auto ? data.stepStreak : 0;
-$('stepStreak').onchange = (event) => {
-  const count = Number(event.target.value);
-  data.auto = count > 0;
-  if (count) data.stepStreak = count;
-  resetStreak();
-  save();
-};
 buildDial();
 showWideScale();
+showStepStreak();
+showTab();
 openSelection(false);
 showLog();
 if (!canSave) say('前の記録を読めないので、上書きしないよう保存を止めている');

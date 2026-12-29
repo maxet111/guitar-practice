@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#cfd0cb">
 <title>ギター練習</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main>
@@ -22,7 +22,7 @@
       <h1 id="title"></h1>
       <div id="range"></div>
     </div>
-    <button type="button" id="sheetToggle" class="link" aria-expanded="false" aria-controls="sheet">設定とメモ</button>
+    <button type="button" id="sheetToggle" class="link" aria-controls="sheet">設定とメモ</button>
   </header>
 
   <div class="scaleArea">
@@ -59,74 +59,119 @@
   </div>
 
   <div id="sheet" hidden>
-    <div class="pair">
-      <label>曲<select id="song"></select></label>
-      <label>区間<select id="section"></select></label>
+    <div class="sheetTop">
+      <h1>設定とメモ</h1>
+      <div id="tabs" role="group" aria-label="設定の切り替え"></div>
+      <button type="button" id="sheetClose" class="act">練習に戻る</button>
     </div>
-    <div class="pair">
-      <label>入りの合図<select id="cue">
-        <option value="none">なし</option>
-        <option value="lead">助走</option>
-        <option value="count">カウント音</option>
-      </select></label>
-      <label id="leadBox">助走の長さ<select id="lead"></select></label>
-      <label id="countBox">カウントの回数<select id="count"></select></label>
+
+    <div class="pages">
+      <div class="page" hidden>
+        <section>
+          <h2>区間</h2>
+          <div id="sections" class="list" role="group" aria-label="区間"></div>
+          <div id="sectionButtons" class="pair">
+            <button type="button" id="addSection" class="act">区間を追加</button>
+            <button type="button" id="editSection" class="act">この区間を直す</button>
+          </div>
+          <form id="sectionForm" hidden>
+            <div>
+              <label for="start">始まり（例 2:05 のように、分:秒）</label>
+              <div class="field"><input id="start" autocomplete="off"><button type="button" id="startHere" class="act" aria-label="今の位置を始まりに">今の位置</button></div>
+            </div>
+            <div>
+              <label for="end">終わり</label>
+              <div class="field"><input id="end" autocomplete="off"><button type="button" id="endHere" class="act" aria-label="今の位置を終わりに">今の位置</button></div>
+            </div>
+            <div>
+              <label for="sectionName">名前（なくてもいい）</label>
+              <input id="sectionName" autocomplete="off">
+            </div>
+            <p id="sectionMessage" role="status"></p>
+            <div class="field">
+              <button id="saveSection" class="act fill"></button>
+              <button type="button" id="closeSection" class="act">やめる</button>
+            </div>
+            <button type="button" id="deleteSection" class="link">この区間を消す</button>
+          </form>
+        </section>
+        <section>
+          <h2>曲</h2>
+          <div id="songs" class="list" role="group" aria-label="曲"></div>
+          <button type="button" id="addSong" class="act">曲を追加</button>
+          <form id="songForm" hidden>
+            <div>
+              <label for="songName">名前</label>
+              <input id="songName" autocomplete="off">
+            </div>
+            <div>
+              <label for="songUrl">YouTube のリンク</label>
+              <input id="songUrl" inputmode="url" autocomplete="off">
+            </div>
+            <p id="songMessage" role="status"></p>
+            <div class="field">
+              <button class="act fill">曲を追加</button>
+              <button type="button" id="closeSong" class="act">やめる</button>
+            </div>
+          </form>
+          <button type="button" id="deleteSong" class="link">この曲を消す</button>
+        </section>
+      </div>
+
+      <div class="page" hidden>
+        <section>
+          <h2>入りの合図</h2>
+          <div id="cue" class="seg" role="group" aria-label="入りの合図"></div>
+          <div id="leadBox">
+            <p>区間の何秒前から流すか</p>
+            <div id="lead" class="seg" role="group" aria-label="助走の長さ"></div>
+          </div>
+          <div id="countBox">
+            <p>カウントの回数</p>
+            <div id="count" class="seg" role="group" aria-label="カウントの回数"></div>
+          </div>
+          <div id="tempo">
+            <label for="bpm">曲の速さ（1分間の拍の数）</label>
+            <div class="field"><input id="bpm" type="number" inputmode="decimal" min="30" max="300" step="any"><button type="button" id="tap" class="act">曲に合わせて押す</button></div>
+            <p id="tempoMessage" role="status"></p>
+          </div>
+        </section>
+        <section>
+          <h2>速さを5%上げる</h2>
+          <div class="stepper">
+            <button type="button" id="streakLess" class="round" aria-label="回数を減らす">−</button>
+            <output id="stepStreak"></output>
+            <button type="button" id="streakMore" class="round" aria-label="回数を増やす">＋</button>
+          </div>
+        </section>
+        <section id="wideScaleBox">
+          <h2>横画面の再生位置バー</h2>
+          <div id="wideScale" class="seg" role="group" aria-label="横画面の再生位置バー"></div>
+        </section>
+      </div>
+
+      <div class="page" hidden>
+        <section>
+          <h2>メモ</h2>
+          <form id="noteForm">
+            <div>
+              <label for="note">気づいたこと</label>
+              <textarea id="note" rows="2"></textarea>
+            </div>
+            <button class="act fill">メモを残す</button>
+          </form>
+        </section>
+        <section>
+          <h2>記録</h2>
+          <div id="log"></div>
+          <button type="button" id="moreLog" class="link" hidden>前の記録も出す</button>
+        </section>
+      </div>
     </div>
-    <div id="tempo" class="pair">
-      <label>曲の速さ（1分間の拍の数）<input id="bpm" type="number" inputmode="decimal" min="30" max="300" step="any" placeholder="未登録"></label>
-      <button type="button" id="tap" class="pill">曲に合わせて押す</button>
-    </div>
-    <p id="tempoMessage" aria-hidden="true"></p>
-    <label>速さを5%上げる条件<select id="stepStreak"></select></label>
-
-    <label>横画面の時、再生位置のバーを<select id="wideScale">
-      <option value="show">出す</option>
-      <option value="hide">隠す</option>
-    </select></label>
-
-    <form id="noteForm">
-      <label>メモ<textarea id="note" rows="2" placeholder="気づいたこと"></textarea></label>
-      <button class="pill">メモを残す</button>
-    </form>
-
-    <h2>記録</h2>
-    <div id="log"></div>
-    <button type="button" id="moreLog" class="link" hidden>前の記録も出す</button>
-
-    <details>
-      <summary>区間を登録する、直す</summary>
-      <form id="sectionForm">
-        <label>名前（なくてもいい）<input id="sectionName" autocomplete="off"></label>
-        <div class="pair">
-          <label>始まり（分:秒）<input id="start" autocomplete="off"></label>
-          <label>終わり（分:秒）<input id="end" autocomplete="off"></label>
-        </div>
-        <div class="pair">
-          <button type="button" id="startHere" class="link">今の位置を始まりに</button>
-          <button type="button" id="endHere" class="link">今の位置を終わりに</button>
-        </div>
-        <p id="sectionMessage" role="status"></p>
-        <div class="pair">
-          <button value="add" class="pill">区間を追加</button>
-          <button value="update" id="updateSection" class="pill">今の区間を直す</button>
-        </div>
-        <button type="button" id="deleteSection" class="link">今の区間を消す</button>
-      </form>
-    </details>
-    <details>
-      <summary>曲を登録する</summary>
-      <form id="songForm">
-        <label>名前<input id="songName" autocomplete="off"></label>
-        <label>YouTube のリンク<input id="songUrl" inputmode="url" autocomplete="off"></label>
-        <button class="pill">曲を追加</button>
-        <button type="button" id="deleteSong" class="link">今の曲を消す</button>
-        <p id="songMessage" role="status"></p>
-      </form>
-    </details>
   </div>
 
   <p class="keys">スペースで再生と停止、R で頭に戻す、O で弾けた、← → で速さ</p>
 </main>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
