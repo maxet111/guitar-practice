@@ -4,7 +4,13 @@ const RATE_MIN = 25;
 const RATE_MAX = 100;
 const RATE_STEP = 5;
 const POLL_MS = 50;
-const STREAK_GOAL = 3; // 続けて弾けた回数。1段上げる条件と、元の速さでの合格に使う
+const LEADS = [0, 2, 4, 8]; // 助走の長さ（曲の上での秒数）。0 は助走なし
+const LEAD_DEFAULT = 4;
+const COUNTS = [4, 8]; // カウント音の回数
+const BPM_MIN = 30;
+const BPM_MAX = 300;
+const PASS_STREAK = 3;     // 元の速さで続けて弾けたら合格とする回数
+const STEP_STREAK_MAX = 10; // 1段速くするまでの回数は、1からこの数まで選べる
 const STORE_KEY = 'guitar-practice';
 const SAVE_EVERY_MS = 5000;
 
@@ -16,9 +22,9 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStri
 // 消した曲と区間は deleted の印だけ付け、中身は残す。
 
 function firstData() {
-  const section = { id: newId(), name: 'サビ前の飛び飛び', start: 125, end: 137, rate: 100 };
+  const section = { id: newId(), name: 'サビ前の飛び飛び', start: 125, end: 137, rate: 100, lead: LEAD_DEFAULT };
   const song = { id: newId(), name: '星座になれたら', videoId: '0HlRy9hYLHY', sections: [section] };
-  return { version: 1, device: newId(), auto: true, songId: song.id, sectionId: section.id, songs: [song], logs: [] };
+  return { version: 1, device: newId(), auto: true, stepStreak: 3, songId: song.id, sectionId: section.id, songs: [song], logs: [] };
 }
 
 let canSave = true;
@@ -46,6 +52,7 @@ function save() {
 }
 
 const data = load();
+data.stepStreak = data.stepStreak || 3; // 回数を選べるようになる前の記録には無い
 const alive = (list) => list.filter((item) => !item.deleted);
 const currentSong = () => data.songs.find((song) => song.id === data.songId);
 const currentSection = () => currentSong().sections.find((section) => section.id === data.sectionId);
@@ -101,6 +108,7 @@ function showPicker() {
 
 function showButtons() {
   const usable = ready && Boolean(currentSection());
+  $('lead').disabled = !currentSection();
   for (const id of ['play', 'restart', 'slower', 'faster', 'hit']) $(id).disabled = !usable;
 }
 
@@ -122,8 +130,10 @@ function showRate() {
   });
 }
 
+const streakGoal = () => (rate === RATE_MAX ? PASS_STREAK : data.stepStreak);
+
 function showStreak() {
-  $('streak').replaceChildren(...Array.from({ length: STREAK_GOAL }, (_, i) => {
+  $('streak').replaceChildren(...Array.from({ length: streakGoal() }, (_, i) => {
     const dot = document.createElement('b');
     if (i < streak) dot.className = 'on';
     return dot;
@@ -209,6 +219,128 @@ let loopIndex = 0;     // 今が何回目か。弾けたが続いているかの
 let lastHit = -1;
 let streak = 0;
 
+// 助走を含めて、曲を流し始める位置
+const playFrom = () => Math.max(0, currentSection().start - (currentSection().lead || 0));
+
+// ---- カウント音 ----
+// 動画を区間の頭で止めておき、鳴らし終わる時刻に音が出るよう、少し早めに再生の指示を出す。
+
+let audio = null;
+let counting = null;  // 鳴らしている間の状態。video は「まだ再生の指示を出していない」間 false
+let startDelay = data.startDelay || 0; // 再生の指示から曲が動き出すまで（ミリ秒）。毎回測って次の回に使う
+
+const usesCount = () => Boolean(currentSection().count && currentSong().bpm);
+const beatMs = () => 60000 / currentSong().bpm / (rate / 100);
+
+function cancelCount() {
+  if (!counting) return;
+  clearTimeout(counting.timer);
+  counting.clicks.forEach((click) => click.stop());
+  counting = null;
+}
+
+function beginCount() {
+  cancelCount();
+  jumping = true;
+  mustJump = false;
+  loopSeconds = 0;
+  jumpedAt = performance.now();
+  counting = { clicks: [], timer: null, firstAt: null, video: false };
+  const state = player.getPlayerState();
+  if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.PAUSED) {
+    scheduleCount();
+  } else {
+    // iPhone は、ボタンを押した直後でないと最初の再生を許さない。一度流してから止める
+    player.seekTo(currentSection().start, true);
+    player.playVideo();
+  }
+  showPlay();
+}
+
+function scheduleCount() {
+  player.pauseVideo();
+  player.seekTo(currentSection().start, true);
+  const beat = beatMs();
+  const total = currentSection().count;
+  const wait = 150;
+  counting.firstAt = performance.now() + wait;
+  counting.beat = beat;
+  counting.total = total;
+  for (let i = 0; i < total; i += 1) {
+    const at = audio.currentTime + (wait + i * beat) / 1000;
+    const click = audio.createOscillator();
+    const volume = audio.createGain();
+    click.frequency.value = i % 4 === 0 ? 1568 : 1046;
+    volume.gain.setValueAtTime(0.5, at);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+    click.connect(volume).connect(audio.destination);
+    click.start(at);
+    click.stop(at + 0.07);
+    counting.clicks.push(click);
+  }
+  counting.timer = setTimeout(() => {
+    counting.video = true;
+    counting.videoAt = performance.now();
+    jumpedAt = counting.videoAt;
+    player.playVideo();
+  }, Math.max(0, wait + total * beat - startDelay));
+}
+
+function finishCount(position) {
+  const movedAt = performance.now() - (position - currentSection().start) * 100000 / rate;
+  const delay = Math.min(1500, Math.max(0, movedAt - counting.videoAt));
+  startDelay = startDelay ? (startDelay + delay) / 2 : delay;
+  data.startDelay = startDelay;
+  counting = null;
+}
+
+// 頭から流す。カウント音を選んでいれば、鳴らしてから流す
+function startLoop() {
+  if (usesCount()) {
+    beginCount();
+    return;
+  }
+  cancelCount();
+  if (currentSection().count) say('曲の速さを入れると、カウント音が鳴る');
+  jumpToStart();
+  player.playVideo();
+}
+
+// 音は、ボタンを押した時に用意しないと鳴らせない
+function wakeAudio() {
+  if (!currentSection().count) return;
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state !== 'running') audio.resume();
+}
+
+function showPlay() {
+  $('play').textContent = counting || player.getPlayerState() === YT.PlayerState.PLAYING ? '停止' : '再生';
+}
+
+function showEntry() {
+  const section = currentSection();
+  const box = $('entry');
+  box.hidden = !section || !(section.lead || section.count);
+  if (box.hidden) return;
+  if (section.count) {
+    const beat = counting && counting.firstAt !== null
+      ? Math.min(counting.total, Math.floor((performance.now() - counting.firstAt) / counting.beat) + 1) : 0;
+    const inside = !counting && !mustJump && !jumping;
+    box.classList.toggle('playing', inside);
+    $('entryBar').style.transform = 'scaleX(' + (beat > 0 ? 1 - beat / counting.total : inside ? 0 : 1) + ')';
+    const label = inside ? '弾く' : beat > 0 ? String(beat) : 'カウント ' + section.count + '回';
+    if ($('entryText').textContent !== label) $('entryText').textContent = label;
+    return;
+  }
+  const length = section.start - playFrom();
+  const left = mustJump || jumping ? length : Math.min(length, section.start - player.getCurrentTime());
+  box.classList.toggle('playing', left <= 0);
+  $('entryBar').style.transform = 'scaleX(' + (length > 0 ? Math.max(0, left) / length : 0) + ')';
+  // 残りは曲の上の秒数ではなく、実際に待つ秒数で出す
+  const text = left > 0 ? '入りまで ' + Math.ceil(left * 100 / rate) : '弾く';
+  if ($('entryText').textContent !== text) $('entryText').textContent = text;
+}
+
 function resetStreak() {
   loopIndex = 0;
   lastHit = -1;
@@ -218,13 +350,16 @@ function resetStreak() {
 
 function setRate(next) {
   const limited = Math.min(RATE_MAX, Math.max(RATE_MIN, next));
-  if (limited !== rate) resetStreak();
+  const changed = limited !== rate;
   rate = limited;
+  if (changed) resetStreak();
+  const recount = changed && counting && !counting.video;
   if (ready) player.setPlaybackRate(rate / 100);
   const section = currentSection();
   if (section) section.rate = rate;
   save();
   showRate();
+  if (recount) beginCount();
 }
 
 function jumpToStart() {
@@ -232,23 +367,30 @@ function jumpToStart() {
   mustJump = false;
   jumpedAt = performance.now();
   loopSeconds = 0;
-  player.seekTo(currentSection().start, true);
+  player.seekTo(playFrom(), true);
 }
 
 function togglePlay() {
+  wakeAudio();
+  if (counting) {
+    cancelCount();
+    mustJump = true;
+    player.pauseVideo();
+    showPlay();
+    return;
+  }
   if (player.getPlayerState() === YT.PlayerState.PLAYING) {
     player.pauseVideo();
     return;
   }
   const now = player.getCurrentTime();
-  const { start, end } = currentSection();
-  if (mustJump || now < start || now >= end) jumpToStart();
-  player.playVideo();
+  if (mustJump || now < playFrom() || now >= currentSection().end) startLoop();
+  else player.playVideo();
 }
 
 function restart() {
-  jumpToStart();
-  player.playVideo();
+  wakeAudio();
+  startLoop();
 }
 
 const inFirstHalf = () => {
@@ -273,22 +415,22 @@ function hit() {
   log.hits += 1;
   say('');
   showStreak();
-  if (streak >= STREAK_GOAL) {
+  if (streak >= streakGoal()) {
     if (rate === RATE_MAX) {
       log.passed = true;
-      say('合格。元の速さで' + STREAK_GOAL + '回続けて弾けた');
+      say('合格。元の速さで' + PASS_STREAK + '回続けて弾けた');
       streak = 0;
     } else if (data.auto) {
       setRate(rate + RATE_STEP);
       say(rate + '%に上げた');
     } else {
-      streak = STREAK_GOAL;
+      streak = streakGoal();
     }
   }
   saveLog();
 }
 
-function finishLoop() {
+function finishLoop(ended) {
   const { start, end } = currentSection();
   // 動画の目盛りを動かして終わりに着いた時は、1回と数えない
   if (loopSeconds >= (end - start) / 2) {
@@ -296,7 +438,12 @@ function finishLoop() {
     currentPractice().loops += 1;
     saveLog();
   }
+  if (usesCount()) {
+    beginCount();
+    return;
+  }
   jumpToStart();
+  if (ended) player.playVideo();
 }
 
 function poll() {
@@ -304,19 +451,26 @@ function poll() {
   const elapsed = Math.min(now - polledAt, 2000);
   polledAt = now;
   const section = currentSection();
-  if (!ready || !section || mustJump) return;
+  if (!ready) return;
+  showEntry();
+  if (!section || mustJump || (counting && !counting.video)) return;
   const state = player.getPlayerState();
   if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.ENDED) return;
   const position = player.getCurrentTime();
 
   if (jumping) {
-    if (position > section.start + 0.02 && position < section.end) jumping = false;
-    else if (now - jumpedAt > 3000) jumpToStart();
+    if (position > playFrom() + 0.02 && position < section.end) {
+      jumping = false;
+      if (counting) finishCount(position);
+    } else if (now - jumpedAt > 3000) {
+      cancelCount();
+      jumpToStart();
+    }
     return;
   }
   if (state === YT.PlayerState.PLAYING) {
     addPlayedTime(elapsed);
-    loopSeconds += elapsed * rate / 100000;
+    if (position >= section.start) loopSeconds += elapsed * rate / 100000;
   }
   // 押さないまま次の回も半分過ぎたら、続きは途切れる
   if (streak > 0 && lastHit < loopIndex - 1 && !inFirstHalf()) {
@@ -324,27 +478,29 @@ function poll() {
     showStreak();
   }
   if (position >= section.end || state === YT.PlayerState.ENDED) {
-    finishLoop();
-    if (state === YT.PlayerState.ENDED) player.playVideo();
+    finishLoop(state === YT.PlayerState.ENDED);
   }
 }
 
 function onStateChange({ data: state }) {
-  $('play').textContent = state === YT.PlayerState.PLAYING ? '停止' : '再生';
   if (state === YT.PlayerState.PLAYING) {
+    if (counting && counting.firstAt === null) scheduleCount();
+    // 数えている途中で、動画の画面から直接再生した
+    else if (counting && !counting.video && performance.now() - jumpedAt > 500) cancelCount();
     // 動画を替えると速さが元に戻ることがある
     if (Math.round(player.getPlaybackRate() * 100) !== rate) player.setPlaybackRate(rate / 100);
     // 動画の画面から直接再生した時も、選んだ区間から始める
     if (mustJump && currentSection()) jumpToStart();
   }
-  if (state === YT.PlayerState.PAUSED && practice) saveLog();
+  if (state === YT.PlayerState.PAUSED && practice && !counting) saveLog();
+  showPlay();
 }
 
 window.onYouTubeIframeAPIReady = () => {
   const section = currentSection();
   player = new YT.Player('player', {
     videoId: currentSong().videoId,
-    playerVars: { playsinline: 1, rel: 0, start: Math.floor(section ? section.start : 0), origin: location.origin },
+    playerVars: { playsinline: 1, rel: 0, start: Math.floor(section ? playFrom() : 0), origin: location.origin },
     events: {
       onReady: () => {
         ready = true;
@@ -362,17 +518,55 @@ window.onYouTubeIframeAPIReady = () => {
 
 // ---- 曲と区間 ----
 
+function showLead() {
+  const section = currentSection();
+  $('lead').value = !section ? 0 : section.count ? 'c' + section.count : section.lead || 0;
+  $('tempo').hidden = !section || !section.count;
+  $('bpm').value = currentSong().bpm || '';
+}
+
+function setBpm(value) {
+  if (!(value >= BPM_MIN && value <= BPM_MAX)) {
+    say('曲の速さは ' + BPM_MIN + '〜' + BPM_MAX + ' で入れる');
+    showLead();
+    return;
+  }
+  currentSong().bpm = value;
+  say('');
+  showLead();
+  save();
+}
+
+let taps = [];
+
+function tapTempo() {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2500) taps = [];
+  taps.push(now);
+  if (taps.length < 5) {
+    say('曲に合わせて、あと' + (5 - taps.length) + '回押す');
+    return;
+  }
+  taps = taps.slice(-17);
+  // 遅くして流している時は、元の速さに直す
+  const playing = ready && player.getPlayerState() === YT.PlayerState.PLAYING;
+  const heard = 60000 * (taps.length - 1) / (now - taps[0]);
+  setBpm(Math.round(heard / (playing ? rate / 100 : 1)));
+}
+
 function openSelection(changeVideo) {
+  cancelCount();
   practice = null;
   mustJump = true;
   jumping = false;
   resetStreak();
   const section = currentSection();
   if (ready) {
-    if (changeVideo) player.cueVideoById({ videoId: currentSong().videoId, startSeconds: section ? section.start : 0 });
+    if (changeVideo) player.cueVideoById({ videoId: currentSong().videoId, startSeconds: section ? playFrom() : 0 });
     else player.pauseVideo();
   }
   setRate(section ? section.rate : RATE_MAX);
+  showLead();
   showPicker();
 }
 
@@ -436,7 +630,7 @@ $('sectionForm').onsubmit = (event) => {
     sayEdit('区間を直した');
     return;
   }
-  const section = { id: newId(), ...values, rate: RATE_MAX };
+  const section = { id: newId(), ...values, rate: RATE_MAX, lead: LEAD_DEFAULT };
   currentSong().sections.push(section);
   selectSection(section.id);
   sayEdit('区間を追加した');
@@ -486,6 +680,18 @@ $('auto').onchange = (event) => {
   data.auto = event.target.checked;
   save();
 };
+$('lead').onchange = (event) => {
+  const { value } = event.target;
+  const section = currentSection();
+  section.count = value[0] === 'c' ? Number(value.slice(1)) : 0;
+  section.lead = section.count ? 0 : Number(value);
+  wakeAudio();
+  showLead();
+  save();
+  // 流している途中で変えたら、次に頭へ戻る時から効く
+};
+$('bpm').onchange = (event) => setBpm(Number(event.target.value));
+$('tap').onclick = tapTempo;
 $('noteForm').onsubmit = (event) => {
   event.preventDefault();
   const text = $('note').value.trim();
@@ -520,8 +726,16 @@ addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
 buildNeck();
+for (const seconds of LEADS) $('lead').append(new Option(seconds ? seconds + '秒前から助走' : 'なし', seconds));
+for (const count of COUNTS) $('lead').append(new Option('カウント音 ' + count + '回', 'c' + count));
 $('auto').checked = data.auto;
-$('autoRule').textContent = STREAK_GOAL + '回続けて弾けたら＋' + RATE_STEP + '%';
+for (let n = 1; n <= STEP_STREAK_MAX; n += 1) $('stepStreak').append(new Option(n + '回', n));
+$('stepStreak').value = data.stepStreak;
+$('stepStreak').onchange = (event) => {
+  data.stepStreak = Number(event.target.value);
+  resetStreak();
+  save();
+};
 openSelection(false);
 showLog();
 if (!canSave) say('前の記録を読めないので、上書きしないよう保存を止めている');

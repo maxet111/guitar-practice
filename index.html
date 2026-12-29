@@ -14,6 +14,7 @@
 <body>
 <main>
   <div class="video"><div id="player"></div></div>
+  <div id="entry" hidden><span id="entryBar"></span><strong id="entryText"></strong></div>
 
   <div class="row pick">
     <label>曲<select id="song"></select></label>
@@ -34,7 +35,16 @@
   <button id="hit" class="big" disabled>弾けた<span id="streak" aria-live="polite"></span></button>
   <p id="message" role="status">動画を読み込み中</p>
 
-  <label class="check"><input type="checkbox" id="auto">少しずつ速く<span id="autoRule"></span></label>
+  <div class="step">
+    <label class="check"><input type="checkbox" id="auto">少しずつ速く</label>
+    <label class="count"><select id="stepStreak"></select>続けて弾けたら＋5%</label>
+  </div>
+
+  <label class="count">入り方<select id="lead"></select></label>
+  <div id="tempo" class="row" hidden>
+    <label>曲の速さ（1分間の拍の数）<input id="bpm" type="number" inputmode="decimal" min="30" max="300" step="any"></label>
+    <button type="button" id="tap">曲に合わせて押す</button>
+  </div>
 
   <form id="noteForm">
     <label>メモ<textarea id="note" rows="2" placeholder="気づいたこと"></textarea></label>

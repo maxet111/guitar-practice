@@ -15,6 +15,8 @@ main { max-width: 760px; margin: auto; padding: env(safe-area-inset-top) 14px ca
 .row { display: flex; gap: 10px; margin-bottom: 10px; }
 .row > * { flex: 1; min-width: 0; }
 
+.row[hidden] { display: none; }
+#tempo { align-items: end; margin-top: 8px; }
 label { display: block; font-size: 14px; color: var(--dim); }
 input, select, textarea { display: block; width: 100%; min-height: 48px; margin-top: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: #1b262e; color: var(--text); font: 17px/1.4 var(--body); }
 button { width: 100%; min-height: 52px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--panel); color: inherit; font: 600 16px var(--body); touch-action: manipulation; }
@@ -25,6 +27,13 @@ button.quiet { background: none; color: var(--warn); }
 button:disabled { opacity: .45; }
 button:active { filter: brightness(1.15); }
 :focus-visible { outline: 3px solid #9ccbff; outline-offset: 2px; }
+
+/* 入りの合図: 帯が左へ縮みきった所が弾き始め */
+#entry { position: relative; display: grid; place-items: center; height: 56px; margin: -12px -14px 12px; overflow: hidden; background: #1b262e; }
+#entry[hidden] { display: none; }
+#entryBar { position: absolute; inset: 0; background: var(--panel); transform-origin: left; }
+#entryText { position: relative; font: 700 28px/1 var(--figure); font-variant-numeric: tabular-nums; }
+#entry.playing { background: var(--lamp); color: #10291f; }
 
 /* 指板: 開放が25%、1フレットで5%、15フレットが100% */
 #neck { position: relative; display: flex; height: 52px; margin: 4px -14px 8px; background: var(--maple); border-block: 2px solid #a87f49; }
@@ -38,13 +47,15 @@ button:active { filter: brightness(1.15); }
 #neck i.now[data-dots="2"]::before { box-shadow: 0 25px var(--maple); }
 #rate { display: grid; place-items: center; font: 700 36px/1 var(--figure); font-variant-numeric: tabular-nums; }
 
-#streak { display: inline-flex; gap: 7px; }
+#streak { display: inline-flex; flex-wrap: wrap; gap: 7px; }
 #streak b { width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; }
 #streak b.on { background: currentColor; }
 #message, #editMessage { min-height: 1.6em; margin: 8px 0; color: var(--warn); }
 .check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 48px; color: var(--text); font-size: 16px; }
 .check input { width: 26px; min-height: 26px; margin: 0; accent-color: var(--lamp); }
-.check span { color: var(--dim); font-size: 14px; }
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.count { display: flex; align-items: center; gap: 8px; }
+.count select { width: auto; margin: 0; }
 form { margin-top: 10px; }
 form > button { margin-top: 8px; }
 form > label { margin-bottom: 8px; }
