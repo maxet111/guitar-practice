@@ -4,7 +4,7 @@ const RATE_MIN = 25;
 const RATE_MAX = 100;
 const RATE_STEP = 5;
 const POLL_MS = 50;
-const LEADS = [0, 2, 4, 8]; // 助走の長さ（曲の上での秒数）。0 は助走なし
+const LEADS = [2, 4, 8]; // 助走の長さ（曲の上での秒数）
 const LEAD_DEFAULT = 4;
 const COUNTS = [4, 8]; // カウント音の回数
 const BPM_MIN = 30;
@@ -13,6 +13,7 @@ const PASS_STREAK = 3;     // 元の速さで続けて弾けたら合格とす�
 const STEP_STREAK_MAX = 10; // 1段速くするまでの回数は、1からこの数まで選べる
 const STORE_KEY = 'guitar-practice';
 const SAVE_EVERY_MS = 5000;
+const LOG_SHOWN = 10; // 記録は新しい方からこの件数だけ出し、残りはボタンで出す
 
 const $ = (id) => document.getElementById(id);
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -96,6 +97,8 @@ function showPicker() {
   fillSelect($('song'), alive(data.songs), (song) => song.name, data.songId);
   fillSelect($('section'), alive(currentSong().sections), sectionText, data.sectionId);
   const section = currentSection();
+  $('title').textContent = currentSong().name;
+  $('range').textContent = section ? sectionText(section) : '区間がまだ無い。「設定とメモ」で登録する';
   $('section').disabled = !section;
   $('updateSection').disabled = !section;
   $('deleteSection').disabled = !section;
@@ -108,29 +111,29 @@ function showPicker() {
 
 function showButtons() {
   const usable = ready && Boolean(currentSection());
-  $('lead').disabled = !currentSection();
+  $('cue').disabled = !currentSection();
   for (const id of ['play', 'restart', 'slower', 'faster', 'hit']) $(id).disabled = !usable;
 }
 
-function buildNeck() {
-  const dots = { 3: 1, 5: 1, 7: 1, 9: 1, 12: 2, 15: 1 };
-  for (let fret = 0; fret <= (RATE_MAX - RATE_MIN) / RATE_STEP; fret += 1) {
-    const node = element('i', '', $('neck'));
-    // 実物の指板と同じ比率で、右へ行くほど狭くする
-    node.style.flex = (fret === 0 ? 0.6 : 2 ** (-(fret - 1) / 12)) + ' 0 0';
-    if (dots[fret]) node.dataset.dots = dots[fret];
+function buildDial() {
+  for (let i = 0; i <= (RATE_MAX - RATE_MIN) / RATE_STEP; i += 1) {
+    const tick = document.createElement('i');
+    tick.style.transform = 'rotate(' + dialTurn(i) + 'deg)';
+    $('dial').insertBefore(tick, $('knob'));
   }
 }
 
+const dialTurn = (step) => -135 + step * 18;
+
 function showRate() {
-  $('rate').textContent = rate + '%';
+  $('rate').textContent = rate;
+  element('small', '%', $('rate'));
   const now = (rate - RATE_MIN) / RATE_STEP;
-  [...$('neck').children].forEach((node, fret) => {
-    node.className = fret === now ? 'now' : fret < now ? 'under' : '';
-  });
+  $('dial').querySelectorAll('i:not(#knob)').forEach((tick, i) => tick.classList.toggle('on', i <= now));
+  $('knob').style.transform = 'rotate(' + dialTurn(now) + 'deg)';
 }
 
-const streakGoal = () => (rate === RATE_MAX ? PASS_STREAK : data.stepStreak);
+const streakGoal = () => (rate === RATE_MAX || !data.auto ? PASS_STREAK : data.stepStreak);
 
 function showStreak() {
   $('streak').replaceChildren(...Array.from({ length: streakGoal() }, (_, i) => {
@@ -146,30 +149,30 @@ function durationText(seconds) {
   return Math.floor(seconds / 60) + '分' + Math.floor(seconds % 60) + '秒';
 }
 
+let showAllLogs = false;
+
 function showLog() {
   const box = $('log');
   box.replaceChildren();
-  if (!data.logs.length) {
-    element('p', '再生すると、日付、練習時間、区間、速さがここに残る', box);
+  const logs = [...data.logs].reverse();
+  $('moreLog').hidden = showAllLogs || logs.length <= LOG_SHOWN;
+  if (!logs.length) {
+    element('p', '再生すると、日付、練習時間、区間、速さが残る', box);
     return;
   }
-  let lastDay = '';
-  for (const log of [...data.logs].reverse()) {
-    const at = new Date(log.at);
-    const day = at.toLocaleDateString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
-    if (day !== lastDay) element('h3', day, box);
-    lastDay = day;
-    const row = element('p', '', box);
+  for (const log of showAllLogs ? logs : logs.slice(0, LOG_SHOWN)) {
+    const day = new Date(log.at).toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' });
     const place = log.song + (log.section ? ' ' + sectionText(log.section) : '');
+    const row = element('div', '', box);
+    const text = element('p', '', row);
     if (log.type === 'note') {
-      row.append(log.text);
-      element('small', 'メモ ' + place, row);
+      text.textContent = log.text;
+      element('small', day + ' メモ、' + place, text);
       continue;
     }
-    const speeds = log.rateMin === log.rateMax ? log.rateMin + '%' : log.rateMin + '〜' + log.rateMax + '%';
-    row.append(durationText(log.seconds) + '、' + speeds + '、' + log.loops + '回中' + log.hits + '回弾けた');
-    if (log.passed) element('em', ' 合格', row);
-    element('small', place, row);
+    text.textContent = durationText(log.seconds) + '、' + log.loops + '回中' + log.hits + '回弾けた' + (log.passed ? '、合格' : '');
+    element('small', day + ' ' + place, text);
+    element('strong', log.rateMin === log.rateMax ? log.rateMin + '%' : log.rateMin + '〜' + log.rateMax + '%', row);
   }
 }
 
@@ -314,30 +317,66 @@ function wakeAudio() {
 }
 
 function showPlay() {
-  $('play').textContent = counting || player.getPlayerState() === YT.PlayerState.PLAYING ? '停止' : '再生';
+  const playing = Boolean(counting) || player.getPlayerState() === YT.PlayerState.PLAYING;
+  $('playLabel').textContent = playing ? '停止' : '再生';
+  $('play').classList.toggle('playing', playing);
+}
+
+// ---- 頭出しの目盛り ----
+
+let needle = null;
+
+// 1目盛りは1秒。長い区間では間を空ける
+function buildScale() {
+  const box = $('marks');
+  box.replaceChildren();
+  needle = null;
+  const section = currentSection();
+  if (!section) return;
+  const from = playFrom();
+  const total = section.end - from;
+  const place = (time) => (time - from) / total * 100 + '%';
+  const step = total <= 40 ? 1 : total <= 200 ? 5 : 20;
+  const first = Math.ceil((from - section.start) / step);
+  for (let i = first; section.start + i * step <= section.end; i += 1) {
+    const mark = element('i', '', box);
+    mark.style.left = place(section.start + i * step);
+    mark.className = i === 0 ? 'entry' : i % 4 === 0 ? 'mid' : '';
+  }
+  const start = element('span', formatTime(section.start), box);
+  start.style.left = place(section.start);
+  start.style.marginLeft = '8px';
+  element('span', formatTime(section.end), box).style.right = '0';
+  needle = element('b', '', box);
+  $('beats').replaceChildren(...Array.from({ length: section.count || 0 }, (_, i) => element('span', i + 1)));
+  showEntry();
 }
 
 function showEntry() {
   const section = currentSection();
-  const box = $('entry');
-  box.hidden = !section || !(section.lead || section.count);
-  if (box.hidden) return;
-  if (section.count) {
-    const beat = counting && counting.firstAt !== null
-      ? Math.min(counting.total, Math.floor((performance.now() - counting.firstAt) / counting.beat) + 1) : 0;
-    const inside = !counting && !mustJump && !jumping;
-    box.classList.toggle('playing', inside);
-    $('entryBar').style.transform = 'scaleX(' + (beat > 0 ? 1 - beat / counting.total : inside ? 0 : 1) + ')';
-    const label = inside ? '弾く' : beat > 0 ? String(beat) : 'カウント ' + section.count + '回';
-    if ($('entryText').textContent !== label) $('entryText').textContent = label;
-    return;
+  let beat = 0;
+  let text = '';
+  if (section && needle) {
+    const from = playFrom();
+    const position = !ready || mustJump || jumping ? from : player.getCurrentTime();
+    needle.style.left = Math.min(1, Math.max(0, (position - from) / (section.end - from))) * 100 + '%';
+    const left = section.start - position;
+    if (counting) {
+      if (counting.firstAt !== null) {
+        beat = Math.min(counting.total, Math.max(1, Math.floor((performance.now() - counting.firstAt) / counting.beat) + 1));
+      }
+      text = '曲が始まるまで あと' + (counting.total || section.count) + '拍';
+      if (beat) text = '曲が始まるまで あと' + (counting.total - beat + 1) + '拍';
+    } else if (left > 0) {
+      // 残りは曲の上の秒数ではなく、実際に待つ秒数で出す
+      text = '入りまで ' + Math.ceil(left * 100 / rate) + '秒';
+    } else if (!mustJump && !jumping) {
+      text = '弾く所';
+    }
   }
-  const length = section.start - playFrom();
-  const left = mustJump || jumping ? length : Math.min(length, section.start - player.getCurrentTime());
-  box.classList.toggle('playing', left <= 0);
-  $('entryBar').style.transform = 'scaleX(' + (length > 0 ? Math.max(0, left) / length : 0) + ')';
-  // 残りは曲の上の秒数ではなく、実際に待つ秒数で出す
-  const text = left > 0 ? '入りまで ' + Math.ceil(left * 100 / rate) : '弾く';
+  $('marks').hidden = Boolean(counting);
+  $('beats').hidden = !counting;
+  if (counting) [...$('beats').children].forEach((node, i) => node.classList.toggle('on', i + 1 === beat));
   if ($('entryText').textContent !== text) $('entryText').textContent = text;
 }
 
@@ -519,20 +558,40 @@ window.onYouTubeIframeAPIReady = () => {
 // ---- 曲と区間 ----
 
 function showLead() {
-  const section = currentSection();
-  $('lead').value = !section ? 0 : section.count ? 'c' + section.count : section.lead || 0;
-  $('tempo').hidden = !section || !section.count;
+  const section = currentSection() || {};
+  $('cue').value = section.count ? 'count' : section.lead ? 'lead' : 'none';
+  $('lead').value = section.lead || LEAD_DEFAULT;
+  $('count').value = section.count || COUNTS[0];
+  $('leadBox').hidden = !section.lead;
+  $('countBox').hidden = !section.count;
+  $('tempo').hidden = !section.count;
   $('bpm').value = currentSong().bpm || '';
+  buildScale();
+}
+
+// iPhone では目盛りの下の表示が画面の外に出るので、入力欄のそばにも出す
+function sayTempo(text) {
+  say(text);
+  $('tempoMessage').textContent = text;
+}
+
+function setCue(lead, count) {
+  Object.assign(currentSection(), { lead, count });
+  // 流している途中で変えたら、次に頭へ戻る時から効く
+  if (count) wakeAudio();
+  save();
+  showLead();
+  if (count && !currentSong().bpm) sayTempo('曲の速さを入れると、カウント音が鳴る');
 }
 
 function setBpm(value) {
   if (!(value >= BPM_MIN && value <= BPM_MAX)) {
-    say('曲の速さは ' + BPM_MIN + '〜' + BPM_MAX + ' で入れる');
+    sayTempo('曲の速さは ' + BPM_MIN + '〜' + BPM_MAX + ' で入れる');
     showLead();
     return;
   }
   currentSong().bpm = value;
-  say('');
+  sayTempo('');
   showLead();
   save();
 }
@@ -544,7 +603,7 @@ function tapTempo() {
   if (taps.length && now - taps[taps.length - 1] > 2500) taps = [];
   taps.push(now);
   if (taps.length < 5) {
-    say('曲に合わせて、あと' + (5 - taps.length) + '回押す');
+    sayTempo('曲に合わせて、あと' + (5 - taps.length) + '回押す');
     return;
   }
   taps = taps.slice(-17);
@@ -615,25 +674,26 @@ function confirmTwice(button, action) {
   };
 }
 
-const sayEdit = (text) => { $('editMessage').textContent = text; };
+const saySection = (text) => { $('sectionMessage').textContent = text; };
+const saySong = (text) => { $('songMessage').textContent = text; };
 
 $('sectionForm').onsubmit = (event) => {
   event.preventDefault();
   const values = readSectionForm();
   if (values.error) {
-    sayEdit(values.error);
+    saySection(values.error);
     return;
   }
   if (event.submitter && event.submitter.value === 'update') {
     Object.assign(currentSection(), values);
     selectSection(data.sectionId);
-    sayEdit('区間を直した');
+    saySection('区間を直した');
     return;
   }
   const section = { id: newId(), ...values, rate: RATE_MAX, lead: LEAD_DEFAULT };
   currentSong().sections.push(section);
   selectSection(section.id);
-  sayEdit('区間を追加した');
+  saySection('区間を追加した');
 };
 
 $('songForm').onsubmit = (event) => {
@@ -641,26 +701,26 @@ $('songForm').onsubmit = (event) => {
   const name = $('songName').value.trim();
   const videoId = parseVideoId($('songUrl').value);
   if (!name || !videoId) {
-    sayEdit(name ? 'YouTube の動画のリンクを貼る' : '曲の名前を入れる');
+    saySong(name ? 'YouTube の動画のリンクを貼る' : '曲の名前を入れる');
     return;
   }
   const song = { id: newId(), name, videoId, sections: [] };
   data.songs.push(song);
   selectSong(song.id);
   event.target.reset();
-  sayEdit('曲を追加した。次は区間を追加する');
+  saySong('曲を追加した。次は区間を追加する');
 };
 
 confirmTwice($('deleteSection'), () => {
   currentSection().deleted = true;
   const next = alive(currentSong().sections)[0];
   selectSection(next ? next.id : null);
-  sayEdit('区間を消した');
+  saySection('区間を消した');
 });
 confirmTwice($('deleteSong'), () => {
   currentSong().deleted = true;
   selectSong(alive(data.songs)[0].id);
-  sayEdit('曲を消した');
+  saySong('曲を消した');
 });
 
 for (const id of ['start', 'end']) {
@@ -676,19 +736,22 @@ $('restart').onclick = restart;
 $('hit').onclick = hit;
 $('slower').onclick = () => setRate(rate - RATE_STEP);
 $('faster').onclick = () => setRate(rate + RATE_STEP);
-$('auto').onchange = (event) => {
-  data.auto = event.target.checked;
-  save();
+$('cue').onchange = ({ target: { value } }) => {
+  setCue(value === 'lead' ? LEAD_DEFAULT : 0, value === 'count' ? COUNTS[0] : 0);
 };
-$('lead').onchange = (event) => {
-  const { value } = event.target;
-  const section = currentSection();
-  section.count = value[0] === 'c' ? Number(value.slice(1)) : 0;
-  section.lead = section.count ? 0 : Number(value);
-  wakeAudio();
-  showLead();
-  save();
-  // 流している途中で変えたら、次に頭へ戻る時から効く
+$('lead').onchange = (event) => setCue(Number(event.target.value), 0);
+$('count').onchange = (event) => setCue(0, Number(event.target.value));
+$('sheetToggle').onclick = () => {
+  const open = $('sheet').hidden;
+  $('sheet').hidden = !open;
+  $('controls').hidden = open;
+  document.querySelector('main').classList.toggle('settings', open);
+  $('sheetToggle').textContent = open ? '戻る' : '設定とメモ';
+  $('sheetToggle').setAttribute('aria-expanded', open);
+};
+$('moreLog').onclick = () => {
+  showAllLogs = true;
+  showLog();
 };
 $('bpm').onchange = (event) => setBpm(Number(event.target.value));
 $('tap').onclick = tapTempo;
@@ -725,17 +788,19 @@ document.addEventListener('keydown', (event) => {
 addEventListener('pagehide', save);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
-buildNeck();
-for (const seconds of LEADS) $('lead').append(new Option(seconds ? seconds + '秒前から助走' : 'なし', seconds));
-for (const count of COUNTS) $('lead').append(new Option('カウント音 ' + count + '回', 'c' + count));
-$('auto').checked = data.auto;
-for (let n = 1; n <= STEP_STREAK_MAX; n += 1) $('stepStreak').append(new Option(n + '回', n));
-$('stepStreak').value = data.stepStreak;
+for (const seconds of LEADS) $('lead').append(new Option(seconds + '秒', seconds));
+for (const count of COUNTS) $('count').append(new Option(count + '回', count));
+$('stepStreak').append(new Option('自動では上げない', 0));
+for (let n = 1; n <= STEP_STREAK_MAX; n += 1) $('stepStreak').append(new Option(n === 1 ? '1回弾けたら' : n + '回続けて弾けたら', n));
+$('stepStreak').value = data.auto ? data.stepStreak : 0;
 $('stepStreak').onchange = (event) => {
-  data.stepStreak = Number(event.target.value);
+  const count = Number(event.target.value);
+  data.auto = count > 0;
+  if (count) data.stepStreak = count;
   resetStreak();
   save();
 };
+buildDial();
 openSelection(false);
 showLog();
 if (!canSave) say('前の記録を読めないので、上書きしないよう保存を止めている');
