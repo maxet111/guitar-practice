@@ -70,7 +70,8 @@ button:disabled { opacity: .45; cursor: default; }
 #streak b { width: 10px; height: 10px; border: 1.5px solid var(--brass-ink); border-radius: 50%; }
 #streak b.on { background: var(--brass-ink); }
 
-#controls > .link { display: none; }
+/* 横画面だけに出す、チューナーと設定のボタン */
+.menu { display: none; }
 
 /* 設定とメモ。動画の下（横画面と Mac では右）に出し、切り替えは動かさず中身だけを送る */
 main.settings { grid-template: "video" auto "panel" minmax(0, 1fr) / minmax(0, 1fr); height: 100vh; height: 100dvh; min-height: 0; padding-bottom: 0; row-gap: 12px; }
@@ -140,7 +141,7 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   main:not(.settings) #marks span { top: 2px; font-size: 13px; }
   main:not(.settings) #marks i.entry { height: 20px; }
   main:not(.settings) #marks i.mid { height: 13px; }
-  main:not(.settings) #controls { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; max-height: 390px; padding: 8px 0; gap: 6px; }
+  main:not(.settings) #controls { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; max-height: 430px; padding: 8px 0; gap: 6px; }
   main:not(.settings) .speed { flex-direction: column; gap: 6px; }
   main:not(.settings) #dial { display: none; }
   main:not(.settings) #rate { font-size: 30px; }
@@ -152,7 +153,9 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   main:not(.settings) .pads #hit { order: -1; width: 92px; height: 92px; gap: 4px; font-size: 19px; }
   main:not(.settings) .round.pad { width: 52px; height: 52px; }
   main.noScale:not(.settings) #scale { display: none; }
-  #controls > .link { display: block; min-height: 32px; }
+  .menu { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--edge); }
+  .menu button { display: grid; justify-items: center; gap: 3px; min-width: 52px; font-size: 12px; line-height: 1.5; font-weight: 500; white-space: nowrap; }
+  .menu svg { width: 52px; height: 46px; padding: 10px 13px; border: 1px solid var(--rim); border-radius: 10px; background: var(--face); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 
   /* 設定を開いている間だけ、動画を左に小さくして右に設定を出す */
   main.settings {
@@ -174,6 +177,7 @@ input[type=number]::-webkit-inner-spin-button { appearance: none; }
   main:not(.settings) .pads { flex-flow: row wrap; justify-content: center; align-content: space-evenly; gap: 4px 12px; }
   main:not(.settings) .round.pad { width: 48px; height: 48px; }
   main:not(.settings) .steps .round { width: 42px; height: 42px; }
+  .menu svg { height: 40px; padding: 7px 13px; }
 }
 @media (min-width: 900px) and (min-height: 501px) {
   main {
