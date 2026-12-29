@@ -1,0 +1,62 @@
+/* 夜の部屋で譜面台越しに見る画面。目立たせるのは、速さを示す指板だけ */
+:root {
+  color-scheme: dark;
+  --room: #23303a; --panel: #31414d; --line: #50636f;
+  --text: #f3efe6; --dim: #b4c0c6;
+  --maple: #dcb277; --ink: #2a1c10; --lamp: #7fd6b4; --warn: #ffc2ad;
+  --body: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --figure: "Avenir Next Condensed", "Roboto Condensed", var(--body);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--room); color: var(--text); font: 16px/1.6 var(--body); }
+main { max-width: 760px; margin: auto; padding: env(safe-area-inset-top) 14px calc(24px + env(safe-area-inset-bottom)); }
+.video { aspect-ratio: 16/9; background: #000; margin: 0 -14px 12px; }
+.video iframe, .video > div { width: 100%; height: 100%; border: 0; display: block; }
+.row { display: flex; gap: 10px; margin-bottom: 10px; }
+.row > * { flex: 1; min-width: 0; }
+
+label { display: block; font-size: 14px; color: var(--dim); }
+input, select, textarea { display: block; width: 100%; min-height: 48px; margin-top: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: #1b262e; color: var(--text); font: 17px/1.4 var(--body); }
+button { width: 100%; min-height: 52px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--panel); color: inherit; font: 600 16px var(--body); touch-action: manipulation; }
+button.big { min-height: 80px; font-size: 21px; }
+button.quiet { background: none; color: var(--warn); }
+#play { background: var(--text); color: #1b262e; }
+#hit { display: flex; align-items: center; justify-content: center; gap: 16px; background: var(--lamp); color: #10291f; }
+button:disabled { opacity: .45; }
+button:active { filter: brightness(1.15); }
+:focus-visible { outline: 3px solid #9ccbff; outline-offset: 2px; }
+
+/* 指板: 開放が25%、1フレットで5%、15フレットが100% */
+#neck { position: relative; display: flex; height: 52px; margin: 4px -14px 8px; background: var(--maple); border-block: 2px solid #a87f49; }
+#neck i { position: relative; border-right: 2px solid #8d8f8c; transition: background-color .2s; }
+#neck i:first-child { border-right: 6px solid #f6f1e2; }
+#neck i.under { background: #b9843f; }
+#neck i.now { background: var(--ink); }
+#neck i[data-dots]::before { content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--ink); }
+#neck i[data-dots="2"]::before { top: 26%; box-shadow: 0 25px var(--ink); }
+#neck i.now::before { background: var(--maple) !important; }
+#neck i.now[data-dots="2"]::before { box-shadow: 0 25px var(--maple); }
+#rate { display: grid; place-items: center; font: 700 36px/1 var(--figure); font-variant-numeric: tabular-nums; }
+
+#streak { display: inline-flex; gap: 7px; }
+#streak b { width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; }
+#streak b.on { background: currentColor; }
+#message, #editMessage { min-height: 1.6em; margin: 8px 0; color: var(--warn); }
+.check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 48px; color: var(--text); font-size: 16px; }
+.check input { width: 26px; min-height: 26px; margin: 0; accent-color: var(--lamp); }
+.check span { color: var(--dim); font-size: 14px; }
+form { margin-top: 10px; }
+form > button { margin-top: 8px; }
+form > label { margin-bottom: 8px; }
+
+h2 { margin: 28px 0 4px; font-size: 19px; }
+h3 { margin: 16px 0 6px; font-size: 16px; }
+#log h3 { color: var(--maple); font: 700 20px var(--figure); }
+#log p { margin: 0; padding: 7px 0; border-top: 1px solid var(--panel); overflow-wrap: anywhere; white-space: pre-wrap; }
+#log small { display: block; color: var(--dim); font-size: 14px; }
+#log em { color: var(--lamp); font-style: normal; font-weight: 600; }
+summary { display: flex; align-items: center; min-height: 52px; margin-top: 24px; font-weight: 600; cursor: pointer; }
+summary::before { content: "＋"; margin-right: 8px; color: var(--maple); }
+[open] > summary::before { content: "−"; }
+.keys { color: var(--dim); font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
