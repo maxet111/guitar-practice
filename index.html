@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#cfd0cb">
 <title>ギター練習</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main>
@@ -98,19 +98,19 @@
       <form id="sectionForm">
         <label>名前（なくてもいい）<input id="sectionName" autocomplete="off"></label>
         <div class="pair">
-          <label>始まり<input id="start" placeholder="2:05" autocomplete="off"></label>
-          <label>終わり<input id="end" placeholder="2:17" autocomplete="off"></label>
+          <label>始まり（分:秒）<input id="start" autocomplete="off"></label>
+          <label>終わり（分:秒）<input id="end" autocomplete="off"></label>
         </div>
         <div class="pair">
           <button type="button" id="startHere" class="link">今の位置を始まりに</button>
           <button type="button" id="endHere" class="link">今の位置を終わりに</button>
         </div>
+        <p id="sectionMessage" role="status"></p>
         <div class="pair">
           <button value="add" class="pill">区間を追加</button>
           <button value="update" id="updateSection" class="pill">今の区間を直す</button>
         </div>
         <button type="button" id="deleteSection" class="link">今の区間を消す</button>
-        <p id="sectionMessage" role="status"></p>
       </form>
     </details>
     <details>
@@ -127,6 +127,6 @@
 
   <p class="keys">スペースで再生と停止、R で頭に戻す、O で弾けた、← → で速さ</p>
 </main>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
