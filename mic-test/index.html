@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="マイクの試し">
+<meta name="theme-color" content="#cfd0cb">
+<title>マイクの試し</title>
+<style>
+:root { color-scheme: light; --ground: #cfd0cb; --ink: #2b2d2c; --soft: #555855; --face: #dfe0db; --edge: #9c9e98; --scale: #e6e6df; --needle: #b8781a; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 "Hiragino Sans", sans-serif; font-variant-numeric: tabular-nums; }
+main { max-width: 560px; margin: auto; padding: 0 18px 32px; }
+.video { aspect-ratio: 16/9; margin: 0 -18px; background: #0b0c0c; }
+.video iframe, .video > div { width: 100%; height: 100%; border: 0; display: block; }
+h1 { margin: 14px 0 0; font-size: 20px; }
+h2 { margin: 22px 0 6px; font-size: 17px; }
+p { margin: 6px 0; }
+.soft { color: var(--soft); font-size: 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+button { font: inherit; color: inherit; min-height: 48px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 6px; background: var(--face); touch-action: manipulation; cursor: pointer; }
+button[aria-pressed=true] { background: var(--ink); color: #fff; }
+button:disabled { opacity: .45; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+#meter { position: relative; height: 96px; margin: 10px 0; background: var(--scale); border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; }
+#meter .zone { position: absolute; inset: 0 47% 0 47%; background: #c9cdbd; }
+#needle { position: absolute; inset: 0 auto 0 50%; width: 3px; margin-left: -1.5px; background: var(--needle); }
+#meter span { position: absolute; left: 12px; top: 8px; font-size: 20px; }
+#task { font-size: 18px; min-height: 54px; }
+table { width: 100%; border-collapse: collapse; background: var(--scale); font-size: 14px; }
+th, td { padding: 5px 6px; border: 1px solid var(--edge); text-align: left; font-weight: 400; }
+#strings button { flex: 1; padding: 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="video"><div id="player"></div></div>
+  <h1>マイクの試し</h1>
+  <p class="soft">音はこの端末の中だけで調べる。録音も送信もしない。</p>
+
+  <h2>1. マイクを使う前の音を覚える</h2>
+  <p>動画とカウント音を鳴らして、大きさを覚えておく。音量は最後まで変えない。</p>
+  <div class="row">
+    <button class="playVideo" disabled>動画</button>
+    <button class="playCount">カウント音</button>
+  </div>
+
+  <h2>2. アンプなしで6本弾く</h2>
+  <button id="micOn">マイクを使う</button>
+  <div id="live" hidden>
+    <p id="task" role="status"></p>
+    <div id="meter" aria-hidden="true"><div class="zone"></div><i id="needle" hidden></i><span id="reading"></span></div>
+    <p class="soft">真ん中の帯が±3セント、左右の端が±50セント。弦のボタンで測り直せる。</p>
+    <div class="row" id="strings"></div>
+    <div class="row"><button id="miss">この弦は反応しない</button><button id="micOff">マイクを止める</button></div>
+  </div>
+
+  <h2>3. 使った後の音を比べる</h2>
+  <div id="after" hidden>
+    <p>もう一度鳴らして、1 の時と比べる。</p>
+    <div class="row">
+      <button class="playVideo" disabled>動画</button>
+      <button class="playCount">カウント音</button>
+    </div>
+    <p>動画の音</p><div class="row" data-ask="video"></div>
+    <p>カウント音</p><div class="row" data-ask="count"></div>
+    <div id="fixBox" hidden>
+      <p>音を元に戻す処理を試せる。押した後にもう一度鳴らして、上の答えを選び直す。</p>
+      <button id="fix">音を戻す処理を試す</button>
+    </div>
+  </div>
+  <p id="afterWait" class="soft">マイクを止めると、ここに出る。</p>
+
+  <h2>結果（ここを写す）</h2>
+  <table><tbody id="info"></tbody></table>
+  <table style="margin-top:8px">
+    <thead><tr><th>弦</th><th>ズレ</th><th>針の揺れ</th><th>拾えた長さ</th><th>音の強さ</th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+</main>
+<script src="pitch.js?v=1"></script>
+<script src="test.js?v=1"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
