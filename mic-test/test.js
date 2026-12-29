@@ -5,11 +5,10 @@ const VIDEO_START = 125;
 // 6弦から1弦（レギュラー、基準440Hz）
 const STRINGS = [[6, 82.407], [5, 110], [4, 146.832], [3, 195.998], [2, 246.942], [1, 329.628]]
   .map(([number, hz]) => ({ number, hz, result: null }));
-const QUIET_MS = 1500;    // 始めに周りの音の大きさを測る時間
+const QUIET_MS = 2500;    // 始めに周りの音の大きさを測る時間
 const SKIP_MS = 300;      // 弾いた瞬間は高さが安定しないので使わない
 const MEASURE_MS = 4000;  // 弾いてから測る時間
 const FRAME_MS = 60;
-const LOUDER_DB = 6;      // 周りの音よりこれだけ大きければ弾いたとみなす
 
 const cents = (hz, base) => 1200 * Math.log2(hz / base);
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -56,7 +55,7 @@ document.querySelectorAll('.playCount').forEach((button) => button.addEventListe
 // ---- マイク ----
 
 const info = { mic: '未実施', video: '未回答', count: '未回答', fix: '' };
-let mic = null;      // { stream, context, analyser, samples, timer, startedAt, levels, quiet }
+let mic = null;      // { stream, context, analyser, samples, timer, startedAt, levels, spectra, quiet, around }
 let target = null;   // 測っている弦
 let take = null;     // 弾き始めてからの記録 { startedAt, frames, peak }
 let recent = [];     // 針をなめらかにするための直近の値
@@ -75,12 +74,13 @@ $('micOn').addEventListener('click', async () => {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     const analyser = context.createAnalyser();
-    analyser.fftSize = 8192;
+    analyser.fftSize = 16384;
     // 弦の高さを決める低い音だけを通し、雑音を減らす
     const low = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1000 });
+    const lower = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1500 });
     const high = new BiquadFilterNode(context, { type: 'highpass', frequency: 50 });
-    context.createMediaStreamSource(stream).connect(high).connect(low).connect(analyser);
-    mic = { stream, context, analyser, samples: new Float32Array(analyser.fftSize), startedAt: performance.now(), levels: [], quiet: null };
+    context.createMediaStreamSource(stream).connect(high).connect(low).connect(lower).connect(analyser);
+    mic = { stream, context, analyser, samples: new Float32Array(analyser.fftSize), startedAt: performance.now(), levels: [], spectra: [], quiet: null, around: null };
     mic.timer = setInterval(listen, FRAME_MS);
     info.mic = '使えた（' + context.sampleRate + 'Hz）';
     $('live').hidden = false;
@@ -100,6 +100,11 @@ $('micOff').addEventListener('click', () => {
   mic.context.close();
   mic = null;
   take = null;
+  // iPhone では、使った後の音が小さいままになった（2026-12-29 相棒の実機）。「再生だけ」の設定に戻す
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  info.fix = navigator.audioSession ? '自動で実施' : 'この端末では使えない';
+  info.video = info.count = '未回答';
+  show();
   $('live').hidden = true;
   $('micOn').hidden = false;
   $('micOn').disabled = false;
@@ -133,12 +138,19 @@ function listen() {
   if (mic.quiet === null) {
     $('task').textContent = '周りの音を測っている。弾かずに待つ';
     // 立ち上がりの無音は、周りの音の大きさに入れない
-    if (now - mic.startedAt > 500) mic.levels.push(level);
-    if (now - mic.startedAt < QUIET_MS) return;
+    if (now - mic.startedAt > 700) {
+      mic.levels.push(level);
+      mic.spectra.push(spectrumOf(mic.samples));
+    }
+    if (now - mic.startedAt < QUIET_MS || mic.levels.length < 10) return;
     mic.quiet = middle(mic.levels);
+    mic.around = averageOf(mic.spectra);
+    mic.spectra = [];
   }
 
-  const heard = level > mic.quiet + LOUDER_DB ? findPitch(mic.samples, mic.context.sampleRate) : null;
+  const last = mic.heard && now - mic.heard.at < 600 ? mic.heard.hz : 0;
+  const heard = findPitch(spectrumOf(mic.samples), mic.around, mic.context.sampleRate, last);
+  if (heard) mic.heard = { hz: heard.hz, at: now };
   showNeedle(heard);
   if (!target) {
     $('task').textContent = '6本とも終わり。針の動きを見たら、マイクを止める';
@@ -215,24 +227,10 @@ document.querySelectorAll('[data-ask]').forEach((box) => {
     button.textContent = answer;
     button.addEventListener('click', () => {
       info[box.dataset.ask] = answer;
-      if (answer !== '同じ') $('fixBox').hidden = false;
       show();
     });
     box.append(button);
   });
-});
-
-$('fix').addEventListener('click', () => {
-  const before = '前は 動画:' + info.video + '・カウント音:' + info.count;
-  if (navigator.audioSession) {
-    navigator.audioSession.type = 'playback';
-    info.fix = '試した（' + before + '）';
-  } else {
-    info.fix = 'この端末では使えない';
-  }
-  if (audio) audio.resume();
-  if (navigator.audioSession) info.video = info.count = '未回答';
-  show();
 });
 
 // ---- 表示 ----
