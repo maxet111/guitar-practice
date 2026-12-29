@@ -337,7 +337,11 @@ function buildScale() {
   box.replaceChildren();
   needle = null;
   const section = currentSection();
-  if (!section) return;
+  if (!section) {
+    element('em', '区間がまだ無い。「設定とメモ」で登録すると、再生できる', box);
+    showEntry();
+    return;
+  }
   const from = playFrom();
   const total = section.end - from;
   const place = (time) => (time - from) / total * 100 + '%';
@@ -775,13 +779,25 @@ $('cue').onchange = ({ target: { value } }) => {
 };
 $('lead').onchange = (event) => setCue(Number(event.target.value), 0);
 $('count').onchange = (event) => setCue(0, Number(event.target.value));
-$('sheetToggle').onclick = () => {
+function toggleSheet() {
   const open = $('sheet').hidden;
   $('sheet').hidden = !open;
   $('controls').hidden = open;
   document.querySelector('main').classList.toggle('settings', open);
   $('sheetToggle').textContent = open ? '戻る' : '設定とメモ';
   $('sheetToggle').setAttribute('aria-expanded', open);
+}
+$('sheetToggle').onclick = toggleSheet;
+$('sheetOpen').onclick = toggleSheet;
+
+function showWideScale() {
+  $('wideScale').value = data.hideWideScale ? 'hide' : 'show';
+  document.querySelector('main').classList.toggle('noScale', Boolean(data.hideWideScale));
+}
+$('wideScale').onchange = (event) => {
+  data.hideWideScale = event.target.value === 'hide';
+  save();
+  showWideScale();
 };
 function timeAt(event) {
   const box = $('scale').getBoundingClientRect();
@@ -867,6 +883,7 @@ $('stepStreak').onchange = (event) => {
   save();
 };
 buildDial();
+showWideScale();
 openSelection(false);
 showLog();
 if (!canSave) say('前の記録を読めないので、上書きしないよう保存を止めている');

@@ -2,7 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- viewport-fit=cover は付けない。iPhone を横にすると、YouTube の画面が余白の分だけ右にずれて端が切れる -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- YouTube の埋め込みは参照元の情報がないと再生を拒否する（エラー153） -->
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,7 +11,7 @@
 <meta name="theme-color" content="#cfd0cb">
 <title>ギター練習</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <main>
@@ -54,6 +55,7 @@
         <span id="playLabel">再生</span>
       </div>
     </div>
+    <button type="button" id="sheetOpen" class="link" aria-controls="sheet">設定とメモ</button>
   </div>
 
   <div id="sheet" hidden>
@@ -76,6 +78,11 @@
     </div>
     <p id="tempoMessage" aria-hidden="true"></p>
     <label>速さを5%上げる条件<select id="stepStreak"></select></label>
+
+    <label>横画面の時、再生位置のバーを<select id="wideScale">
+      <option value="show">出す</option>
+      <option value="hide">隠す</option>
+    </select></label>
 
     <form id="noteForm">
       <label>メモ<textarea id="note" rows="2" placeholder="気づいたこと"></textarea></label>
@@ -120,6 +127,6 @@
 
   <p class="keys">スペースで再生と停止、R で頭に戻す、O で弾けた、← → で速さ</p>
 </main>
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
