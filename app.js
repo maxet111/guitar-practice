@@ -136,6 +136,7 @@ function showPicker() {
 
 function showButtons() {
   for (const id of ['play', 'restart', 'slower', 'faster', 'hit']) $(id).disabled = !ready;
+  document.querySelectorAll('.openTuner').forEach((button) => { button.disabled = !ready; });
 }
 
 function buildDial() {
@@ -235,6 +236,7 @@ function addPlayedTime(ms) {
 
 let player;
 let ready = false;
+let tunerOpen = false;
 let rate = 100;
 let jumping = false;   // 頭に戻す指示から、音が動き出すまで
 let jumpTarget = 0;    // 戻す先の位置
@@ -484,6 +486,17 @@ function togglePlay() {
   else player.playVideo();
 }
 
+// チューナーを開く時に曲を止める。閉じた後の再生は、区間の頭から
+function stopSong() {
+  cancelCount();
+  jumping = false;
+  pickedAt = null;
+  mustJump = true;
+  const state = player.getPlayerState();
+  if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) player.pauseVideo();
+  showPlay();
+}
+
 function restart() {
   wakeAudio();
   startLoop();
@@ -595,6 +608,11 @@ function poll() {
 
 function onStateChange({ data: state }) {
   if (state === YT.PlayerState.PLAYING) {
+    // チューナーを開く直前に出した再生の指示が、遅れて届いた
+    if (tunerOpen) {
+      player.pauseVideo();
+      return;
+    }
     if (counting && counting.firstAt === null) scheduleCount();
     // 数えている途中で、動画の画面から直接再生した
     else if (counting && !counting.video && performance.now() - jumpedAt > 500) cancelCount();
@@ -967,7 +985,7 @@ $('noteForm').onsubmit = (event) => {
 };
 
 document.addEventListener('keydown', (event) => {
-  if (event.target.closest('input, textarea') || event.metaKey || event.ctrlKey || event.altKey || $('play').disabled) return;
+  if (tunerOpen || event.target.closest('input, textarea') || event.metaKey || event.ctrlKey || event.altKey || $('play').disabled) return;
   // 設定のボタンでは、スペースはそのボタンを押す
   if (event.key === ' ' && event.target.closest('#sheet button')) return;
   const actions = {

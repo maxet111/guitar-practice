@@ -1,0 +1,158 @@
+'use strict';
+// 音の高さを調べる。聞こえる山（強く鳴っている高さ）を拾い、その並びを一番よく説明する弦の高さを選ぶ。
+// 先に測った「周りの音」より十分強い山だけを使うので、アンプなしの小さな音でも雑音に引っ張られにくい。
+
+const SIZE = 16384;        // 周波数の細かさを決める長さ（足りない分は0で埋める）
+const HARMONICS = 8;       // 弦の高さの何倍までを倍音とみなすか
+const LOWEST = 65;
+const HIGHEST = 370;
+const TOP = 1400;          // これより高い音は見ない
+const NEAR = 30;           // 倍音とみなすずれの幅（セント）
+const ENOUGH = 16;         // 周りの音の何倍あれば弦の音とみなすか
+
+const cents = (hz, base) => 1200 * Math.log2(hz / base);
+
+// 低い音しか使わないので、何個かに1個だけ使って計算を軽くする
+const thinOf = (sampleRate) => Math.max(1, Math.round(sampleRate / 6000));
+
+function transform(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i += 1) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len *= 2) {
+    const half = len / 2;
+    for (let k = 0; k < half; k += 1) {
+      const c = Math.cos(-2 * Math.PI * k / len);
+      const s = Math.sin(-2 * Math.PI * k / len);
+      for (let i = k; i < n; i += len) {
+        const x = re[i + half] * c - im[i + half] * s;
+        const y = re[i + half] * s + im[i + half] * c;
+        re[i + half] = re[i] - x; im[i + half] = im[i] - y;
+        re[i] += x; im[i] += y;
+      }
+    }
+  }
+}
+
+// 高さごとの音の強さ
+function spectrumOf(samples, sampleRate) {
+  const thin = thinOf(sampleRate);
+  const count = Math.floor(samples.length / thin);
+  const re = new Float64Array(SIZE);
+  const im = new Float64Array(SIZE);
+  for (let i = 0; i < count; i += 1) {
+    re[i] = samples[i * thin] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / count));
+  }
+  transform(re, im);
+  return Float64Array.from({ length: SIZE / 2 }, (_, i) => re[i] * re[i] + im[i] * im[i]);
+}
+
+// 「周りの音」の平均。隣り合う高さともならして、たまたまの凹凸を消す
+function averageOf(spectra) {
+  const mean = spectra[0].map((_, i) => spectra.reduce((sum, s) => sum + s[i], 0) / spectra.length);
+  return mean.map((_, i) => {
+    const from = Math.max(0, i - 8);
+    const part = mean.subarray(from, i + 9);
+    return part.reduce((sum, value) => sum + value, 0) / part.length;
+  });
+}
+
+// 周りの音より強い山を、強い順に拾う。山の頂は、隣との差から細かく求める
+function peaksOf(spectrum, quiet, width) {
+  const peaks = [];
+  const end = Math.min(spectrum.length - 1, Math.floor(TOP / width));
+  for (let i = Math.floor(LOWEST / width); i < end; i += 1) {
+    if (spectrum[i] <= spectrum[i - 1] || spectrum[i] < spectrum[i + 1] || spectrum[i] < ENOUGH * quiet[i]) continue;
+    const [a, b, c] = [spectrum[i - 1], spectrum[i], spectrum[i + 1]].map((value) => Math.log(value + 1e-30));
+    const hz = (i + (a - c) / (2 * (a - 2 * b + c) || 1)) * width;
+    peaks.push({ hz, size: Math.sqrt(spectrum[i]), times: spectrum[i] / quiet[i] });
+  }
+  peaks.sort((a, b) => b.size - a.size);
+  return peaks.filter((peak) => peak.size > peaks[0].size * 0.05).slice(0, 12);
+}
+
+// 戻り値は { hz, times }。times は周りの音の何倍か。弦の音が見つからなければ null
+// last は直前に聞こえた高さ。音が消えていく時に、響き残った別の弦へ移りにくくするために使う
+function findPitch(spectrum, quiet, sampleRate, last = 0) {
+  const peaks = peaksOf(spectrum, quiet, sampleRate / thinOf(sampleRate) / SIZE);
+  if (!peaks.length) return null;
+  const total = peaks.reduce((sum, peak) => sum + peak.size, 0);
+  let best = null;
+  const tried = [];
+  for (const peak of peaks) {
+    for (let part = 1; part <= HARMONICS; part += 1) {
+      const base = peak.hz / part;
+      if (base < LOWEST || base > HIGHEST || tried.some((hz) => Math.abs(cents(base, hz)) < 3)) continue;
+      tried.push(base);
+      const match = [];
+      for (let n = 1; n <= HARMONICS; n += 1) {
+        const near = peaks.filter((one) => Math.abs(cents(one.hz, base * n)) < NEAR)
+          .reduce((a, b) => (!a || b.size > a.size ? b : a), null);
+        if (near) match.push({ n, ...near });
+      }
+      const found = match.reduce((sum, one) => sum + one.size, 0) / total;
+      // 途中の倍音が抜けている高さは、本当の高さの何分の1かを拾っている疑いが強い
+      const missing = match[match.length - 1].n - match.length;
+      let score = found - missing * 0.12;
+      if (last && Math.abs(cents(base, last)) < 60) score += 0.3;
+      if (!best || score > best.score) best = { score, match };
+    }
+  }
+  // 低い倍音ほど弦の高さに忠実（高い倍音は、弦の硬さで少し高くずれる）
+  let sum = 0;
+  let weight = 0;
+  for (const { n, hz, size } of best.match.filter((one, i) => one.n <= 4 || i === 0)) {
+    sum += Math.log2(hz / n) * size;
+    weight += size;
+  }
+  return { hz: 2 ** (sum / weight), times: Math.max(...best.match.map((one) => one.times)) };
+}
+
+// マイクを使い始める。ボタンを押した時に呼ばないと、iPhone で動かない
+async function openEar() {
+  // 「再生だけ」の設定のままだと、マイクを使えない
+  if (navigator.audioSession) navigator.audioSession.type = 'auto';
+  const context = new (window.AudioContext || window.webkitAudioContext)();
+  context.resume();
+  const release = () => {
+    context.close();
+    // iPhone では、使った後の音が小さいままになった（2026-12-29 相棒の実機）。「再生だけ」の設定に戻す
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  };
+  let stream;
+  try {
+    // 声向けの加工は、弦の音を消したり揺らしたりするので切る
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+  } catch (error) {
+    release();
+    throw error;
+  }
+  const { sampleRate } = context;
+  const analyser = context.createAnalyser();
+  // 約0.7秒分をまとめて聞く。短いと、低い弦の倍音と、響き残った別の弦を分けられない
+  analyser.fftSize = Math.min(32768, 2 ** Math.round(Math.log2(sampleRate * 0.7)));
+  // 弦の高さを決める低い音だけを通し、雑音を減らす
+  const low = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1000 });
+  const lower = new BiquadFilterNode(context, { type: 'lowpass', frequency: 1500 });
+  const high = new BiquadFilterNode(context, { type: 'highpass', frequency: 50 });
+  context.createMediaStreamSource(stream).connect(high).connect(low).connect(lower).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  return {
+    sampleRate,
+    track: stream.getAudioTracks()[0],
+    hear() {
+      analyser.getFloatTimeDomainData(samples);
+      return samples;
+    },
+    close() {
+      stream.getTracks().forEach((track) => track.stop());
+      release();
+    },
+  };
+}
