@@ -1,26 +1,47 @@
 'use strict';
-// トップ画面、区間を選ぶ画面、曲の追加と変更、共通の設定。練習画面（main）の上に重ねて出す。
+// メニューと、曲の一覧、区間を選ぶ画面、曲の追加と変更、共通の設定。練習画面（main）の上に重ねて出す。
+// トップに出す物の中身は dashboard.js
 // 動画は練習画面に置いたまま隠しているだけなので、丸いボタンを押した処理の中で再生の指示を出せる。
 
 let view = null; // 今出している画面。null は練習画面
 
-const VIEWS = { top: 'topView', song: 'songView', form: 'songForm', settings: 'settingsView' };
+const VIEWS = { top: 'topView', pick: 'pickView', songs: 'songsView', song: 'songView', form: 'songForm', settings: 'settingsView' };
 
 function showLayers() {
   document.querySelector('main').inert = tunerOpen || view !== null;
   $('home').inert = tunerOpen;
   document.body.style.overflow = tunerOpen || view ? 'hidden' : '';
+  showNav();
+}
+
+// ---- メニュー ----
+
+function showNav() {
+  const from = view === 'pick' ? pickFrom : view;
+  const now = tunerOpen ? 'navTuner' : from === 'top' ? 'navTop' : from === 'settings' ? 'navSettings' : 'navSongs';
+  for (const node of $('navItems').children) {
+    node.classList.toggle('on', node.id === now);
+    if (node.id === now) node.setAttribute('aria-current', 'page');
+    else node.removeAttribute('aria-current');
+  }
+  document.body.classList.toggle('folded', Boolean(data.menuHidden));
+  document.body.classList.toggle('noFold', Boolean(data.noHide));
+}
+
+function foldMenu(hide) {
+  data.menuHidden = hide;
+  save();
+  showNav();
+  $(hide ? 'stripMenu' : 'navHide').focus({ preventScroll: true });
 }
 
 function openView(next) {
+  if (tunerOpen) hideTuner();
   stopSong();
   if (adding || !$('sheet').hidden) setAdding(false);
   view = next;
   $('home').hidden = false;
-  $('home').className = next;
   for (const name of Object.keys(VIEWS)) $(VIEWS[name]).hidden = name !== next;
-  $('navSongs').classList.toggle('on', next !== 'settings');
-  $('navSettings').classList.toggle('on', next === 'settings');
   showLayers();
   showHome();
   const box = $(VIEWS[next]);
@@ -38,6 +59,8 @@ function closeHome() {
 
 function showHome() {
   if (view === 'top') showTop();
+  if (view === 'songs') showList();
+  if (view === 'pick') showPick();
   if (view === 'song') showSong();
 }
 
@@ -56,11 +79,14 @@ function button(parent, className, press) {
   return node;
 }
 
+// 目盛りの間（秒）
+const tickStep = (total) => (total > 900 ? 60 : total > 420 ? 20 : 10);
+
 // 曲全体の目盛り。色の付いた所が区間で、黒い線は始まる所
 function showRuler(box, song, sections, now) {
   const length = lengthOf(song);
   const total = length || 240;
-  const step = total > 900 ? 60 : total > 420 ? 20 : 10;
+  const step = tickStep(total);
   const x = (time) => (Math.min(time, total) / total * 300).toFixed(1);
   let shapes = '';
   if (length) {
@@ -118,9 +144,13 @@ function slowestRate(song) {
   return rates.length ? Math.min(...rates) : null;
 }
 
-function openTop() {
+function selectLast() {
   const { song, section } = lastPractice();
   select(song.id, section.id);
+}
+
+function openTop() {
+  selectLast();
   openView('top');
 }
 
@@ -132,8 +162,12 @@ function showTop() {
   $('heroSection').textContent = whole ? '曲全体' : section.name || '名前なし';
   $('heroRange').textContent = (whole ? '最初から最後まで' : rangeText(section)) + (done ? '　' + section.rate + '%' : '');
   showRuler($('heroRuler'), song, whole ? [] : [section], whole ? undefined : section.start);
-  showList();
+  // 出す物を選んだ後は、目盛りの分も図に使う
+  $('heroRuler').hidden = pickedItems().length > 0;
+  showItems();
 }
+
+// ---- 曲の一覧 ----
 
 const NOT_YET = 'まだ決めていない';
 const opened = new Set(); // 開いてある名前
@@ -191,6 +225,13 @@ function showList() {
 }
 
 $('find').oninput = showList;
+// 選んだ区間の練習をすぐ始める
+function startSection(songId, sectionId) {
+  select(songId, sectionId);
+  closeHome();
+  playNow();
+}
+
 $('heroPlay').onclick = () => {
   closeHome();
   playNow();
@@ -218,11 +259,7 @@ function showSong() {
       rate: section.rate,
       name: whole ? '曲全体' : section.name || '名前なし',
       about: whole ? '最初から最後まで' : rangeText(section),
-      press: () => {
-        selectSection(section.id);
-        closeHome();
-        playNow();
-      },
+      press: () => startSection(song.id, section.id),
     });
     const play = element('i', '', row.firstChild);
     play.className = 'go';
@@ -240,7 +277,7 @@ $('newSection').onclick = () => {
 // ---- 曲を追加、曲名などを変える ----
 
 let editingSong = null; // 直している曲。追加の時は null
-let formFrom = 'top';   // 「やめる」と保存で戻る画面
+let formFrom = 'songs';   // 「やめる」と保存で戻る画面
 
 // 登録済みの名前のボタンと、新しい名前の欄。many なら、いくつでも選べる
 function makePicker(box, { label, add, field, many }) {
@@ -419,7 +456,7 @@ function openForm(song) {
 function leaveForm() {
   linkId = null;
   if (formFrom === 'song') openSong(data.songId);
-  else openTop();
+  else openView('songs');
 }
 
 $('songForm').onsubmit = (event) => {
@@ -447,7 +484,8 @@ $('songForm').onsubmit = (event) => {
 
 confirmTwice($('deleteSong'), () => {
   editingSong.deleted = true;
-  openTop();
+  selectLast();
+  openView('songs');
 });
 
 $('songUrl').oninput = readLink;
@@ -460,9 +498,34 @@ $('addSame').onclick = () => {
 $('closeForm').onclick = leaveForm;
 $('addSong').onclick = () => openForm(null);
 $('editSong').onclick = () => openForm(currentSong());
-$('navSongs').onclick = openTop;
+for (const id of ['navTop', 'stripTop']) $(id).onclick = openTop;
+// 練習からは、まずその曲の区間へ。もう1回押すと曲の一覧
+$('navSongs').onclick = () => {
+  if (view === null && !tunerOpen) openSong(data.songId);
+  else openView('songs');
+};
 $('navSettings').onclick = () => openView('settings');
-document.querySelectorAll('.toList').forEach((node) => { node.onclick = openTop; });
+$('navHide').onclick = () => foldMenu(true);
+$('stripMenu').onclick = () => foldMenu(false);
+
+// ---- 共通の設定 ----
+
+function showSettings() {
+  showChoices($('topLook'), [{ value: 'shelf', label: '棚' }, { value: 'tiles', label: '絵のタイル' }], data.topLook || 'tiles', (next) => {
+    data.topLook = next;
+    save();
+    showSettings();
+  });
+  showChoices($('useHide'), [{ value: true, label: '使う' }, { value: false, label: '使わない' }], !data.noHide, (use) => {
+    data.noHide = !use;
+    // 隠したまま「使わない」にすると、戻し方が無くなる
+    if (!use) data.menuHidden = false;
+    save();
+    showSettings();
+    showNav();
+  });
+}
+showSettings();
 
 openTop();
 

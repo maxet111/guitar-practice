@@ -249,6 +249,7 @@ let player;
 let ready = false;
 let wantPlay = false;  // 動画の読み込みが終わる前に、始めるボタンを押した
 let loadedId = null;   // 読み込んである動画
+let swapped = false;   // 動画を替えてから、まだ一度も流れていない
 let tunerOpen = false;
 let adding = false;    // 「区間を足す」画面で、動画を見ながら位置を探している
 let rate = 100;
@@ -294,7 +295,7 @@ function beginCount() {
   jumpedAt = performance.now();
   counting = { clicks: [], timer: null, firstAt: null, video: false };
   const state = player.getPlayerState();
-  if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.PAUSED) {
+  if (!swapped && (state === YT.PlayerState.PLAYING || state === YT.PlayerState.PAUSED)) {
     scheduleCount();
   } else {
     // iPhone は、ボタンを押した直後でないと最初の再生を許さない。一度流してから止める
@@ -652,6 +653,7 @@ function onStateChange({ data: state }) {
       player.pauseVideo();
       return;
     }
+    swapped = false;
     if (counting && counting.firstAt === null) scheduleCount();
     // 数えている途中で、動画の画面から直接再生した
     else if (counting && !counting.video && performance.now() - jumpedAt > 500) cancelCount();
@@ -762,6 +764,7 @@ function openSelection() {
     const state = player.getPlayerState();
     if (videoId !== loadedId) {
       loadedId = videoId;
+      swapped = true;
       player.cueVideoById({ videoId, startSeconds: playFrom() });
     } else if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) {
       player.pauseVideo();
@@ -900,6 +903,18 @@ function showTab() {
   document.querySelectorAll('.page').forEach((page, i) => { page.hidden = i !== tab; });
 }
 
+// トップのメモを押した時。メモと記録を開き、そのメモが見える所まで送る
+function openNote(note) {
+  const index = [...data.logs].reverse().indexOf(note);
+  data.tab = TABS.length - 1;
+  save();
+  showTab();
+  showAllLogs = showAllLogs || index >= LOG_SHOWN;
+  showLog();
+  openSheet($('sheetOpen').offsetParent ? $('sheetOpen') : $('sheetToggle'));
+  $('log').children[index].scrollIntoView({ block: 'nearest' });
+}
+
 let openedBy = null;
 
 function showSheet(open) {
@@ -908,17 +923,21 @@ function showSheet(open) {
   document.querySelector('main').classList.toggle('settings', open);
 }
 
+function openSheet(from) {
+  showSheet(true);
+  openedBy = from;
+  closeForm();
+  scrollTo(0, 0);
+  $('sheetClose').focus();
+}
+
 function toggleSheet(event) {
-  const open = $('sheet').hidden;
-  showSheet(open);
-  if (open) {
-    openedBy = event.currentTarget;
-    closeForm();
-    scrollTo(0, 0);
-    $('sheetClose').focus();
-  } else {
-    openedBy.focus();
+  if ($('sheet').hidden) {
+    openSheet(event.currentTarget);
+    return;
   }
+  showSheet(false);
+  openedBy.focus();
 }
 for (const id of ['sheetToggle', 'sheetOpen']) $(id).onclick = toggleSheet;
 $('sheetClose').onclick = (event) => {
@@ -926,11 +945,11 @@ $('sheetClose').onclick = (event) => {
   else toggleSheet(event);
 };
 
-// 「区間を足す」。設定とメモと同じ場所に、登録の欄だけを出す
+// 「区間を足す」。「区間とメモ」と同じ場所に、登録の欄だけを出す
 function setAdding(on) {
   adding = on;
   document.querySelector('main').classList.toggle('adding', on);
-  $('sheetTitle').textContent = on ? '区間を足す' : '設定とメモ';
+  $('sheetTitle').textContent = on ? '区間を足す' : '区間とメモ';
   $('sheetClose').textContent = on ? 'やめる' : '練習に戻る';
   document.querySelectorAll('.page').forEach((page, i) => { page.hidden = i !== (on ? 0 : data.tab || 0); });
   showSheet(on);

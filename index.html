@@ -11,21 +11,39 @@
 <meta name="theme-color" content="#0d0e0e">
 <title>ギター練習</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
+<!-- メニュー。どの画面でも出す。縦画面は下、横画面と Mac は左 -->
+<nav id="nav" aria-label="メニュー">
+  <button type="button" id="navHide">隠す<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  <div id="navItems">
+      <button type="button" id="navTop"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M10.5 19v-5h3v5"/></svg></i>トップ</button>
+      <button type="button" id="navSongs"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg></i>曲</button>
+      <button type="button" disabled><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4 7 20h10L12 4zM12 16l5-9"/></svg></i>基礎練習</button>
+      <button type="button" id="navTuner" class="openTuner"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 17a8.5 8.5 0 0 1 17 0M12 17l3.6-7M12 5.5v2"/><circle cx="12" cy="17" r="1.6"/></svg></i>チューナー</button>
+      <button type="button" disabled><i><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16"/><circle cx="12" cy="14.5" r="2.5"/><path d="M7.5 7.5h.01M11 7.5h.01M14.5 7.5h.01"/></svg></i>道具</button>
+      <button type="button" id="navSettings"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></i>設定</button>
+  </div>
+  <div id="navStrip">
+    <button type="button" id="stripTop"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M10.5 19v-5h3v5"/></svg>トップ</button>
+    <button type="button" id="stripMenu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>メニュー</span></button>
+  </div>
+</nav>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fff"/><rect width="3.5" height="8" fill="#0d0e0e"/></pattern></defs></svg>
+
 <main>
   <div class="video"><div id="player"></div></div>
 
   <header>
     <div>
-      <button type="button" class="back toList">‹ 曲の一覧</button>
       <h1 id="title"></h1>
       <div id="range"></div>
     </div>
     <div class="links">
       <button type="button" class="link openTuner">チューナー</button>
-      <button type="button" id="sheetToggle" class="link" aria-controls="sheet">設定とメモ</button>
+      <button type="button" id="sheetToggle" class="link" aria-controls="sheet">区間とメモ</button>
     </div>
   </header>
 
@@ -60,22 +78,14 @@
       </div>
     </div>
     <div class="menu">
-      <button type="button" class="toList">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>曲
-      </button>
-      <button type="button" class="openTuner">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 17a8.5 8.5 0 0 1 17 0M12 17l3.6-7M12 5.5v2"/><circle cx="12" cy="17" r="1.6"/></svg>チューナー
-      </button>
-      <button type="button" id="sheetOpen" aria-controls="sheet">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>設定
-      </button>
+      <button type="button" id="sheetOpen" aria-controls="sheet"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v11l-5 5H5zM19 15h-5v5M8 8.5h8M8 12h5"/></svg>区間とメモ</button>
     </div>
   </div>
 
   <div id="sheet" hidden>
     <div class="sheetTop">
-      <h1 id="sheetTitle">設定とメモ</h1>
-      <div id="tabs" role="group" aria-label="設定の切り替え"></div>
+      <h1 id="sheetTitle">区間とメモ</h1>
+      <div id="tabs" role="group" aria-label="区間とメモの切り替え"></div>
       <button type="button" id="sheetClose" class="act">練習に戻る</button>
     </div>
 
@@ -155,14 +165,6 @@
 </main>
 
 <div id="home" hidden>
-  <nav aria-label="メニュー">
-    <button type="button" id="navSongs"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg></i>曲</button>
-    <button type="button" disabled><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4 7 20h10L12 4zM12 16l5-9"/></svg></i>基礎練習</button>
-    <button type="button" class="openTuner"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 17a8.5 8.5 0 0 1 17 0M12 17l3.6-7M12 5.5v2"/><circle cx="12" cy="17" r="1.6"/></svg></i>チューナー</button>
-    <button type="button" disabled><i><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16"/><circle cx="12" cy="14.5" r="2.5"/><path d="M7.5 7.5h.01M11 7.5h.01M14.5 7.5h.01"/></svg></i>道具</button>
-    <button type="button" id="navSettings"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></i>設定</button>
-  </nav>
-
   <div class="view" id="topView" hidden>
     <section class="dark">
       <p id="heroLabel"></p>
@@ -175,19 +177,39 @@
     </section>
     <section class="light">
       <p id="warning" role="alert"></p>
-      <div class="bar"><h2>曲を選ぶ</h2><button type="button" id="addSong" class="pill">＋ 追加</button></div>
+      <div id="topItems"></div>
+      <button type="button" id="pickTop" class="pill">出す物を選ぶ</button>
+    </section>
+  </div>
+
+  <div class="view" id="pickView" hidden>
+    <section class="dark plain">
+      <div class="bar"><h1 tabindex="-1">トップに出す物</h1><button type="button" id="pickDone" class="pill">できた</button></div>
+    </section>
+    <section class="light">
+      <h2>出している物（上から順に並ぶ）</h2>
+      <div id="picked" class="rows"></div>
+      <p id="pickKeys" class="hint"><kbd>↑</kbd><kbd>↓</kbd>三本線を選んで、キーでも動かせる</p>
+      <p id="pickSaid" class="unseen" role="status"></p>
+      <div id="unpickedBox"><h2>出していない物</h2><div id="unpicked" class="rows"></div></div>
+    </section>
+  </div>
+
+  <div class="view" id="songsView" hidden>
+    <section class="dark plain">
+      <div class="bar"><h1 tabindex="-1">曲を選ぶ</h1><button type="button" id="addSong" class="pill">＋ 追加</button></div>
       <div class="find">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
         <input id="find" type="search" autocomplete="off" aria-label="曲名やアーティスト名で探す" placeholder="曲名やアーティスト名で探す">
       </div>
       <div id="listBy" class="seg" role="group" aria-label="並べ方"></div>
-      <div id="songList" class="rows"></div>
     </section>
+    <section class="light"><div id="songList" class="rows"></div></section>
   </div>
 
   <div class="view" id="songView" hidden>
     <section class="dark">
-      <div class="bar"><button type="button" class="back toList">‹ 曲の一覧</button><button type="button" id="editSong" class="pill">曲名などを変える</button></div>
+      <div class="bar"><button type="button" id="editSong" class="pill">曲名などを変える</button></div>
       <h1 id="songTitle" tabindex="-1"></h1>
       <p id="songAbout"></p>
       <div class="ruler" id="songRuler"></div>
@@ -241,6 +263,18 @@
     <section class="dark"><h1 id="settingsTitle" tabindex="-1">設定</h1></section>
     <section class="light">
       <div class="card">
+        <h2>トップの見た目</h2>
+        <div id="topLook" class="seg" role="group" aria-label="トップの見た目"></div>
+      </div>
+      <div class="card">
+        <h2>トップに出す物</h2>
+        <button type="button" id="pickOpen" class="act">選ぶ・並べ替える</button>
+      </div>
+      <div class="card">
+        <h2>メニューを隠すボタン</h2>
+        <div id="useHide" class="seg" role="group" aria-label="メニューを隠すボタン"></div>
+      </div>
+      <div class="card">
         <h2>速さを5%上げるまでの回数</h2>
         <p>「弾けた」を続けて押した回数</p>
         <div class="stepper">
@@ -257,10 +291,10 @@
   </div>
 </div>
 
-<div id="tuner" role="dialog" aria-modal="true" aria-labelledby="tunerTitle" hidden>
+<div id="tuner" role="region" aria-labelledby="tunerTitle" hidden>
   <div class="tunerBody">
     <div class="tunerTop">
-      <h1 id="tunerTitle">チューナー</h1>
+      <h1 id="tunerTitle" tabindex="-1">チューナー</h1>
       <button type="button" id="tunerClose" class="act">練習に戻る</button>
     </div>
     <div class="meter">
@@ -291,9 +325,10 @@
     </div>
   </div>
 </div>
-<script src="pitch.js?v=12"></script>
-<script src="app.js?v=12"></script>
-<script src="tuner.js?v=12"></script>
-<script src="home.js?v=12"></script>
+<script src="pitch.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="tuner.js?v=13"></script>
+<script src="dashboard.js?v=13"></script>
+<script src="home.js?v=13"></script>
 </body>
 </html>

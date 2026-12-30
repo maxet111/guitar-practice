@@ -178,22 +178,30 @@ function fixString(i) {
 // ---- 開け閉め ----
 
 function openTuner(event) {
+  if (tunerOpen) return;
   tunerOpenedBy = event.currentTarget;
   tunerOpen = true;
   stopSong();
   fixed = null;
   $('tuner').hidden = false;
-  $('tunerClose').textContent = view ? '戻る' : '練習に戻る';
+  // 練習から開いた時だけ、さっきの区間へ戻るボタンを出す。ほかへはメニューで移る
+  $('tunerClose').hidden = view !== null;
+  $('tunerClose').textContent = adding ? '区間に戻る' : '練習に戻る';
   showLayers();
   startEar();
   showTunerSettings();
-  $('tunerClose').focus();
+  if (view) $('tunerTitle').focus();
+  else $('tunerClose').focus();
 }
 
-function closeTuner() {
+function hideTuner() {
   stopEar();
   tunerOpen = false;
   $('tuner').hidden = true;
+}
+
+function closeTuner() {
+  hideTuner();
   showLayers();
   tunerOpenedBy.focus();
 }
