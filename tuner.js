@@ -183,8 +183,8 @@ function openTuner(event) {
   stopSong();
   fixed = null;
   $('tuner').hidden = false;
-  document.querySelector('main').inert = true;
-  document.body.style.overflow = 'hidden';
+  $('tunerClose').textContent = view ? '戻る' : '練習に戻る';
+  showLayers();
   startEar();
   showTunerSettings();
   $('tunerClose').focus();
@@ -194,8 +194,7 @@ function closeTuner() {
   stopEar();
   tunerOpen = false;
   $('tuner').hidden = true;
-  document.querySelector('main').inert = false;
-  document.body.style.overflow = '';
+  showLayers();
   tunerOpenedBy.focus();
 }
 
