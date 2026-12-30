@@ -8,10 +8,10 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ギター練習">
-<meta name="theme-color" content="#cfd0cb">
+<meta name="theme-color" content="#0d0e0e">
 <title>ギター練習</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <main>
@@ -19,11 +19,12 @@
 
   <header>
     <div>
+      <button type="button" class="back toList">‹ 曲の一覧</button>
       <h1 id="title"></h1>
       <div id="range"></div>
     </div>
     <div class="links">
-      <button type="button" class="link openTuner" disabled>チューナー</button>
+      <button type="button" class="link openTuner">チューナー</button>
       <button type="button" id="sheetToggle" class="link" aria-controls="sheet">設定とメモ</button>
     </div>
   </header>
@@ -59,7 +60,10 @@
       </div>
     </div>
     <div class="menu">
-      <button type="button" class="openTuner" disabled>
+      <button type="button" class="toList">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>曲
+      </button>
+      <button type="button" class="openTuner">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 17a8.5 8.5 0 0 1 17 0M12 17l3.6-7M12 5.5v2"/><circle cx="12" cy="17" r="1.6"/></svg>チューナー
       </button>
       <button type="button" id="sheetOpen" aria-controls="sheet">
@@ -70,7 +74,7 @@
 
   <div id="sheet" hidden>
     <div class="sheetTop">
-      <h1>設定とメモ</h1>
+      <h1 id="sheetTitle">設定とメモ</h1>
       <div id="tabs" role="group" aria-label="設定の切り替え"></div>
       <button type="button" id="sheetClose" class="act">練習に戻る</button>
     </div>
@@ -105,27 +109,6 @@
             <button type="button" id="deleteSection" class="link">この区間を消す</button>
           </form>
         </section>
-        <section>
-          <h2>曲</h2>
-          <div id="songs" class="list" role="group" aria-label="曲"></div>
-          <button type="button" id="addSong" class="act">曲を追加</button>
-          <form id="songForm" hidden>
-            <div>
-              <label for="songName">名前</label>
-              <input id="songName" autocomplete="off">
-            </div>
-            <div>
-              <label for="songUrl">YouTube のリンク</label>
-              <input id="songUrl" inputmode="url" autocomplete="off">
-            </div>
-            <p id="songMessage" role="status"></p>
-            <div class="field">
-              <button class="act fill">曲を追加</button>
-              <button type="button" id="closeSong" class="act">やめる</button>
-            </div>
-          </form>
-          <button type="button" id="deleteSong" class="link">この曲を消す</button>
-        </section>
       </div>
 
       <div class="page" hidden>
@@ -145,18 +128,6 @@
             <div class="field"><input id="bpm" type="number" inputmode="decimal" min="30" max="300" step="any"><button type="button" id="tap" class="act">曲に合わせて押す</button></div>
             <p id="tempoMessage" role="status"></p>
           </div>
-        </section>
-        <section>
-          <h2>速さを5%上げる</h2>
-          <div class="stepper">
-            <button type="button" id="streakLess" class="round" aria-label="回数を減らす">−</button>
-            <output id="stepStreak"></output>
-            <button type="button" id="streakMore" class="round" aria-label="回数を増やす">＋</button>
-          </div>
-        </section>
-        <section id="wideScaleBox">
-          <h2>横画面の再生位置バー</h2>
-          <div id="wideScale" class="seg" role="group" aria-label="横画面の再生位置バー"></div>
         </section>
       </div>
 
@@ -182,6 +153,109 @@
 
   <p class="keys">スペースで再生と停止、R で頭に戻す、O で弾けた、← → で速さ</p>
 </main>
+
+<div id="home" hidden>
+  <nav aria-label="メニュー">
+    <button type="button" id="navSongs"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg></i>曲</button>
+    <button type="button" disabled><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4 7 20h10L12 4zM12 16l5-9"/></svg></i>基礎練習</button>
+    <button type="button" class="openTuner"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3.5 17a8.5 8.5 0 0 1 17 0M12 17l3.6-7M12 5.5v2"/><circle cx="12" cy="17" r="1.6"/></svg></i>チューナー</button>
+    <button type="button" disabled><i><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16"/><circle cx="12" cy="14.5" r="2.5"/><path d="M7.5 7.5h.01M11 7.5h.01M14.5 7.5h.01"/></svg></i>道具</button>
+    <button type="button" id="navSettings"><i><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></i>設定</button>
+  </nav>
+
+  <div class="view" id="topView" hidden>
+    <section class="dark">
+      <p id="heroLabel"></p>
+      <h1 id="heroSong" tabindex="-1"></h1>
+      <div class="go">
+        <div><b id="heroSection"></b><span id="heroRange"></span></div>
+        <button type="button" id="heroPlay" aria-label="練習を始める"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+      </div>
+      <div class="ruler" id="heroRuler"></div>
+    </section>
+    <section class="light">
+      <p id="warning" role="alert"></p>
+      <div class="bar"><h2>曲を選ぶ</h2><button type="button" id="addSong" class="pill">＋ 追加</button></div>
+      <div class="find">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+        <input id="find" type="search" autocomplete="off" aria-label="曲名やアーティスト名で探す" placeholder="曲名やアーティスト名で探す">
+      </div>
+      <div id="listBy" class="seg" role="group" aria-label="並べ方"></div>
+      <div id="songList" class="rows"></div>
+    </section>
+  </div>
+
+  <div class="view" id="songView" hidden>
+    <section class="dark">
+      <div class="bar"><button type="button" class="back toList">‹ 曲の一覧</button><button type="button" id="editSong" class="pill">曲名などを変える</button></div>
+      <h1 id="songTitle" tabindex="-1"></h1>
+      <p id="songAbout"></p>
+      <div class="ruler" id="songRuler"></div>
+    </section>
+    <section class="light">
+      <div class="bar"><h2>どこを練習する？</h2><button type="button" id="newSection" class="pill">＋ 区間</button></div>
+      <div id="songSections" class="rows"></div>
+    </section>
+  </div>
+
+  <form class="view" id="songForm" novalidate hidden>
+    <section class="dark">
+      <h1 id="formTitle" tabindex="-1"></h1>
+      <p id="formSong"></p>
+      <div id="linkBox">
+        <label for="songUrl">YouTube のリンク</label>
+        <input id="songUrl" inputmode="url" autocomplete="off">
+        <p id="linkMessage" role="status"></p>
+      </div>
+      <div id="wordBox" hidden>
+        <p>動画の題名（曲名の言葉を押す）</p>
+        <div id="words" role="group" aria-label="動画の題名の言葉"></div>
+      </div>
+      <button id="saveSong" class="act fill"></button>
+      <button type="button" id="closeForm" class="pill">やめる</button>
+    </section>
+    <section class="light">
+      <div id="same" hidden>
+        <h2>この動画は、もう入っている</h2>
+        <div id="sameSong" class="rows"></div>
+        <button type="button" id="openSame" class="act fill">この曲を開く</button>
+        <button type="button" id="addSame" class="act">別の曲として追加する</button>
+      </div>
+      <div id="fields">
+        <div>
+          <label for="songName">曲名</label>
+          <input id="songName" autocomplete="off">
+        </div>
+        <div id="artistBox"></div>
+        <div id="genreBox"></div>
+      </div>
+      <p id="songMessage" role="alert"></p>
+      <div id="deleteBox">
+        <button type="button" id="deleteSong" class="act">この曲を消す</button>
+        <p>2回押すと消える。練習の記録は残る</p>
+      </div>
+    </section>
+  </form>
+
+  <div class="view" id="settingsView" hidden>
+    <section class="dark"><h1 id="settingsTitle" tabindex="-1">設定</h1></section>
+    <section class="light">
+      <div class="card">
+        <h2>速さを5%上げるまでの回数</h2>
+        <p>「弾けた」を続けて押した回数</p>
+        <div class="stepper">
+          <button type="button" id="streakLess" class="round" aria-label="回数を減らす">−</button>
+          <output id="stepStreak"></output>
+          <button type="button" id="streakMore" class="round" aria-label="回数を増やす">＋</button>
+        </div>
+      </div>
+      <div class="card" id="wideScaleBox">
+        <h2>横画面の再生位置バー</h2>
+        <div id="wideScale" class="seg" role="group" aria-label="横画面の再生位置バー"></div>
+      </div>
+    </section>
+  </div>
+</div>
 
 <div id="tuner" role="dialog" aria-modal="true" aria-labelledby="tunerTitle" hidden>
   <div class="tunerBody">
@@ -217,8 +291,9 @@
     </div>
   </div>
 </div>
-<script src="pitch.js?v=11"></script>
-<script src="app.js?v=11"></script>
-<script src="tuner.js?v=11"></script>
+<script src="pitch.js?v=12"></script>
+<script src="app.js?v=12"></script>
+<script src="tuner.js?v=12"></script>
+<script src="home.js?v=12"></script>
 </body>
 </html>
