@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <!-- メニュー。どの画面でも出す。縦画面は下、横画面と Mac は左 -->
@@ -290,6 +290,22 @@
         <h2>横画面の再生位置バー</h2>
         <div id="wideScale" class="seg" role="group" aria-label="横画面の再生位置バー"></div>
       </div>
+      <div class="card" id="moveCard">
+        <h2>記録の引っ越し</h2>
+        <p id="moveNow"></p>
+        <button type="button" id="moveOut" class="act">ファイルに書き出す</button>
+        <button type="button" id="moveIn" class="act">ファイルを読み込む</button>
+        <input type="file" id="moveFile" accept=".json,application/json" aria-label="記録のファイル" hidden>
+        <div id="moveAsk" hidden>
+          <p id="moveFound"></p>
+          <p>いまの記録と丸ごと入れ替わる</p>
+          <button type="button" id="moveYes" class="act fill">入れ替える</button>
+          <button type="button" id="moveNo" class="act">やめる</button>
+        </div>
+        <p id="moveMessage" role="status"></p>
+        <button type="button" id="moveBack" class="act" hidden>入れ替える前に戻す</button>
+        <p id="moveBackAbout" hidden></p>
+      </div>
     </section>
   </div>
 </div>
@@ -328,10 +344,11 @@
     </div>
   </div>
 </div>
-<script src="pitch.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="tuner.js?v=14"></script>
-<script src="dashboard.js?v=14"></script>
-<script src="home.js?v=14"></script>
+<script src="pitch.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="tuner.js?v=15"></script>
+<script src="dashboard.js?v=15"></script>
+<script src="home.js?v=15"></script>
+<script src="transfer.js?v=15"></script>
 </body>
 </html>
