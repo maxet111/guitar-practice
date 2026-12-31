@@ -374,6 +374,9 @@ main.adding :is(#closeSection, .keys) { display: none; }
 .card + .card { margin-top: 16px; }
 #home .card h2 { font-size: 18px; }
 .card .stepper, .card .seg, .card .act { margin-top: 12px; }
+#moveAsk { margin-top: 14px; padding: 12px 14px 14px; border: 2px solid var(--ink); border-top: 10px solid var(--brass); border-radius: 8px; }
+#moveFound, #moveMessage { font-weight: 600; }
+#home :is(#moveMessage:not(:empty), #moveBackAbout) { margin-top: 10px; }
 .card .round { width: 60px; height: 60px; border-width: 2px; font-size: 26px; }
 
 @media not all and (orientation: landscape) and (max-height: 500px) {
